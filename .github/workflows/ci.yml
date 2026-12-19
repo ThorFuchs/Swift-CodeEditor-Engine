@@ -33,3 +33,20 @@ jobs:
           persist-credentials: false
       - run: swift package --package-path Adapters show-dependencies --format json
       - run: swift test --package-path Adapters
+      - run: swift run --package-path Examples/FormulaPilot FormulaPilot
+  apple:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test
+      - run: swift test --package-path Adapters
+      - run: swift run --package-path Examples/FormulaPilot FormulaPilot
+      - name: Compile the native view for iOS Simulator
+        working-directory: Adapters
+        run: xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build
