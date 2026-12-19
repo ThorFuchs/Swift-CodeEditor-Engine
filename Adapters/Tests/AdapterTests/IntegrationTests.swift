@@ -13,7 +13,7 @@ import Testing
 /// and transport. A hover echoes only the text actually received for its URI.
 private final class EchoServer: LanguageServerHandler {
     let texts = Mutex<[DocumentURI: String]>([:])
-    let receivedHover = AsyncStream<Void>.makeStream()
+    let receivedHover = AsyncStream<DocumentURI>.makeStream()
     let releaseHover = AsyncStream<Void>.makeStream()
 
     func handle(_ request: any _RequestType, connection: LanguageClientConnection) async -> LSPResult<any ResponseType> {
@@ -25,7 +25,7 @@ private final class EchoServer: LanguageServerHandler {
         case let hover as HoverRequest:
             let value = texts.withLock { $0[hover.textDocument.uri] } ?? "missing"
             if value == "defer this response" {
-                receivedHover.continuation.yield(())
+                receivedHover.continuation.yield(hover.textDocument.uri)
                 for await _ in releaseHover.stream { break }
             }
             let content = MarkupContent(kind: .plaintext, value: value)
@@ -106,8 +106,8 @@ struct IntegrationTests {
             return await secondary.hover(at: 1)
         }
         var events = handler.receivedHover.stream.makeAsyncIterator()
-        let receivedRequest = await events.next()
-        #expect(receivedRequest != nil)
+        let receivedURI = await events.next()
+        #expect(receivedURI == uri)
         try part.replace(with: "other")
         try part.replace(with: "defer this response")
         handler.releaseHover.continuation.finish()

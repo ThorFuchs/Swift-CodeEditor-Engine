@@ -13,8 +13,9 @@ struct NativeEditorTests {
         var text = "let a = 1"
     }
 
-    private func findEditor(in view: NSView) -> NSTextView? {
-        if let editor = view as? NSTextView { return editor }
+    @available(macOS 27, *)
+    private func findEditor(in view: NSView) -> CodeTextView? {
+        if let editor = view as? CodeTextView { return editor }
         for child in view.subviews {
             if let editor = findEditor(in: child) { return editor }
         }

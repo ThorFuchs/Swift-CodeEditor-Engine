@@ -33,7 +33,11 @@ jobs:
           persist-credentials: false
       - run: swift package --package-path Adapters show-dependencies --format json
       - run: swift test --package-path Adapters
-      - run: swift run --package-path Examples/FormulaPilot FormulaPilot
+      - name: Build and verify the external formula client
+        working-directory: Examples/FormulaPilot
+        run: |
+          swift build --product FormulaPilot
+          .build/debug/FormulaPilot
   apple:
     runs-on: xcode-27
     timeout-minutes: 25
@@ -46,7 +50,11 @@ jobs:
       - run: swift --version
       - run: swift test
       - run: swift test --package-path Adapters
-      - run: swift run --package-path Examples/FormulaPilot FormulaPilot
+      - name: Build and verify the external formula client
+        working-directory: Examples/FormulaPilot
+        run: |
+          swift build --product FormulaPilot
+          .build/debug/FormulaPilot
       - name: Compile the native view for iOS Simulator
         working-directory: Adapters
         run: xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build
