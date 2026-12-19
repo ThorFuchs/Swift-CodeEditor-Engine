@@ -39,7 +39,25 @@ moves the paragraph while another completion is pending. A separate block
 draft check preserves edits made before the previous submission is acknowledged.
 Read [the mapping and ownership rules](Docs/EmbeddedEditing.md).
 
-## Try the native editor
+### Open the block editor on macOS 27
+
+Run the interactive example with Xcode 27.2.
+
+```sh
+swift run --package-path Examples/MarkdownPilot MarkdownPilot --editor
+```
+
+The first paragraph opens as Markdown source inside the rendered page.
+Change **Earth** to **Mars** and adjust the period. Use **Apply** (Command-Return)
+to render the paragraph again. Choose **Edit** beside a different block,
+make a change and choose **Discard** (Escape). The revision should stay put.
+The sample lives in memory. Closing the window discards the document.
+
+Run `swift test --package-path Examples/MarkdownPilot` for the workspace checks.
+On macOS this command also hosts the same view in an AppKit window and tests
+the [existing MarkdownBlockEditor slot](Docs/EmbeddedEditing.md#native-block-editing).
+
+## Try the formula editor
 
 For the interactive sample on macOS 27 with Xcode 27.2, run
 

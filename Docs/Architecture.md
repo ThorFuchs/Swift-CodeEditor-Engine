@@ -68,7 +68,13 @@ pilot alone imports the Markdown session and semantics products.
 
 A [second external client](EmbeddedEditing.md) runs alongside FormulaPilot.
 It maps one literal occurrence from an immutable Markdown revision into an
-editor session. The Markdown actor remains the only writer of document bytes.
+editor session. The Markdown actor remains the only writer of document bytes in this path.
+On macOS the [interactive pilot](EmbeddedEditing.md#native-block-editing)
+places one SessionEditor among native MarkdownView rows. The host scopes its
+binding to one opening, coordinates Apply and Discard, and keeps newer drafts.
+A separate compatibility test injects the editor into SwiftUIMDEditor. Its
+current model already has its own commit queue, so that test uses the model
+as its sole writer.
 The generic `SourceFragment` in the session package has no Markdown, GFM
 or LSP dependencies.
 
@@ -120,6 +126,7 @@ They do not render a formula or exercise a project's file permissions.
 | `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
 | `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting |
 | Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session |
+| `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
 | `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider and two virtual documents, with no GUI requirement |
 | `cd Adapters && xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build` | iOS Simulator compilation only |

@@ -11,6 +11,7 @@ import SwiftUIMDEditor
 import Testing
 @testable import MarkdownPilot
 
+@Suite(.serialized)
 @MainActor
 struct NativeBlockTests {
     private func host<V: View>(_ root: V) -> (NSWindow, NSHostingView<V>) {
@@ -27,6 +28,19 @@ struct NativeBlockTests {
     private func editors(in view: NSView) -> [CodeTextView] {
         if let editor = view as? CodeTextView { return [editor] }
         return view.subviews.flatMap { editors(in: $0) }
+    }
+
+    // A SwiftUI render pass may follow the actor acknowledgement. Observe
+    // the same hosted tree until it reflects that change, without remounting.
+    @available(macOS 27, *)
+    private func waitForEditors(_ count: Int, in view: NSView) async throws -> [CodeTextView] {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while true {
+            view.layoutSubtreeIfNeeded()
+            let visible = editors(in: view)
+            if visible.count == count || ContinuousClock.now >= deadline { return visible }
+            try await Task.sleep(for: .milliseconds(16))
+        }
     }
 
     @Test func editOneParagraphThroughTextKitAndReturnToRenderedBlocks() async throws {
@@ -48,7 +62,8 @@ struct NativeBlockTests {
         let draft = try #require(page.active)
         let (window, view) = host(BlockPage(workspace: page))
         defer { window.close() }
-        let native = try #require(editors(in: view).only)
+        let initial = try await waitForEditors(1, in: view)
+        let native = try #require(initial.only)
         #expect(native.textLayoutManager != nil)
         #expect(native.string == paragraph)
         #expect(native.language == "markdown")
@@ -70,13 +85,13 @@ struct NativeBlockTests {
         #expect(page.prepared.reusedBlocks == 3)
         #expect(draft.editor.isClosed)
         #expect(page.active == nil)
-        view.layoutSubtreeIfNeeded()
-        #expect(editors(in: view).isEmpty)
+        let inactive = try await waitForEditors(0, in: view)
+        #expect(inactive.isEmpty)
 
         // Same live window, different row, and a fresh native input stack.
         try await page.begin(paragraphs[0].id)
-        view.layoutSubtreeIfNeeded()
-        let other = try #require(editors(in: view).only)
+        let reopened = try await waitForEditors(1, in: view)
+        let other = try #require(reopened.only)
         #expect(other !== native)
         #expect(other.string == paragraph)
         let current = try #require(page.active)
@@ -89,6 +104,41 @@ struct NativeBlockTests {
         #expect(final.source.bytes == after.source.bytes)
         #expect(final.revision == after.revision)
         print("TextKit 2 | one editor | second paragraph updated | 3 native blocks reused | discard preserved bytes")
+    }
+
+    @Test func newerTypingSurvivesAcknowledgementInSameTextView() async throws {
+        guard #available(macOS 27, *) else {
+            Issue.record("Run on macOS 27 or later")
+            return
+        }
+        let document = MarkdownSession()
+        try await document.open(SourceText("Orbit.\n"))
+        let before = try #require(await document.snapshot)
+        let block = try #require(before.blocks.first)
+        let page = try await BlockWorkspace(document: document)
+        try await page.begin(block.id)
+        let (window, view) = host(BlockPage(workspace: page))
+        defer { window.close() }
+        let initial = try await waitForEditors(1, in: view)
+        let editor = try #require(initial.only)
+        editor.insertText("s", replacementRange: NSRange(location: 5, length: 0))
+        let first = try page.capture()
+        editor.insertText("!", replacementRange: NSRange(location: 6, length: 1))
+        let caret = editor.selectedRange()
+        try await page.apply(first)
+        let accepted = await document.source(of: block.id)
+        #expect(accepted == "Orbits.")
+        let draft = try #require(page.active)
+        #expect(draft.text == "Orbits!")
+        #expect(draft.editor.source.revision == 2)
+        view.layoutSubtreeIfNeeded()
+        #expect(editors(in: view).only === editor)
+        #expect(editor.selectedRange() == caret)
+        #expect(editor.string == "Orbits!")
+        try await page.apply(page.capture())
+        let final = await document.source(of: block.id)
+        #expect(final == "Orbits!")
+        #expect(page.prepared.revision.number == 3)
     }
 
     // Exercise the existing SwiftUIMDEditor slot independently. Its current
@@ -110,7 +160,8 @@ struct NativeBlockTests {
         })
         let (window, view) = host(root)
         defer { window.close() }
-        let native = try #require(editors(in: view).only)
+        let initial = try await waitForEditors(1, in: view)
+        let native = try #require(initial.only)
         #expect(native.textLayoutManager != nil)
         #expect(window.makeFirstResponder(native))
         #expect(native.string == "First.")

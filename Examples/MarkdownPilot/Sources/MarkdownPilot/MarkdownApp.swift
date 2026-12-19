@@ -63,6 +63,17 @@ private struct MarkdownWindow: View {
     }
 }
 
+// A preparation can replace a node while typing continues. Key the row
+// by the session's block ID to preserve selection and native undo.
+private enum RowID: Hashable {
+    case block(BlockID)
+    case untracked(NativeBlock.ID)
+}
+
+private extension NativeBlock {
+    var rowID: RowID { blockID.map(RowID.block) ?? .untracked(id) }
+}
+
 @available(macOS 27, *)
 struct BlockPage: View {
     let workspace: BlockWorkspace
@@ -76,9 +87,14 @@ struct BlockPage: View {
                 Text("Revision \(workspace.prepared.revision.number)")
                     .monospacedDigit()
                 if let draft = workspace.active {
-                    Button("Discard") { perform { try await workspace.discard() } }
-                        .keyboardShortcut(.cancelAction)
-                        .disabled(workspace.busy)
+                    Button("Discard") {
+                        perform {
+                            guard workspace.active === draft else { return }
+                            try await workspace.discard()
+                        }
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(workspace.busy)
                     Button("Apply") {
                         perform {
                             guard workspace.active === draft else { return }
@@ -94,7 +110,7 @@ struct BlockPage: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    ForEach(workspace.prepared.blocks) { block in
+                    ForEach(workspace.prepared.blocks, id: \.rowID) { block in
                         if let draft = workspace.active, block.blockID == draft.id {
                             DraftEditor(draft: draft)
                                 .id(draft.editor.source.opening)

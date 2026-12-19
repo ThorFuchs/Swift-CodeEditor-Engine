@@ -107,3 +107,48 @@ normalized newline or decoded entity can require a multi-segment source map.
 Such a host must provide its own mapping or edit the original source instead.
 This example does not rebase stale edits, parse nested languages or infer
 ownership from equal strings.
+
+## Native block editing
+
+The [interactive page](../Examples/MarkdownPilot/Sources/MarkdownPilot/MarkdownApp.swift)
+and the headless block check use the same
+[host](../Examples/MarkdownPilot/Sources/MarkdownPilot/BlockWorkspace.swift).
+Open the example on macOS 27 with the following command.
+
+```sh
+swift run --package-path Examples/MarkdownPilot MarkdownPilot --editor
+```
+
+| Event | Local state | Document |
+| --- | --- | --- |
+| Open a block | Create one draft and EditorSession for its exact source. Key the TextKit view by opening UUID. | Select the block by ID and revision. Obtain its source from the block plan. |
+| Type or undo | SwiftHighlight updates the text binding. SessionEditor forwards the native range once. | No write or parse. |
+| Apply | Capture matching binding and session bytes. Retire the opening after acknowledgement. | Check document identity, active block, span and revision together on the Markdown actor. Skip a byte-identical write. |
+| Type during Apply | Keep the newer local text. Reattach only to the same block with the exact submitted bytes. | Reuse unchanged native preparations. The earlier edit may have changed block structure. |
+| Discard | Close the draft and refresh the page. | No write. Leave another selection alone. |
+
+Each inactive row uses its own `NativeBlock.block` **and** `NativeBlock.document`.
+A cached row can carry the prepared document of an earlier revision. Source
+ranges for edits always come from the current snapshot. Only the active
+row mounts a TextKit editor. The small sample eagerly lays out the rows.
+
+Run `swift test --package-path Examples/MarkdownPilot`. The
+[native tests](../Examples/MarkdownPilot/Tests/MarkdownPilotTests/NativeBlockTests.swift)
+exercise two different hosts.
+
+- The sample window contains two identical paragraphs, a heading and a code
+  fence. A native edit after an emoji changes the second paragraph. The test
+  checks the complete original byte stream, including BOM and CRLF, before
+  and after Apply. It opens the other paragraph in the same window and
+  discards a second edit. A second test types while a submitted edit awaits
+  acknowledgement. It checks the text view identity, selection, newer draft
+  and final source after both writes.
+- The existing `MarkdownBlockEditor` accepts a `SessionEditor` through its
+  public editor closure. The test exercises edit, native undo, re-edit and
+  commit. That model owns its prepared document. It never submits the same
+  edit to the sample's MarkdownSession.
+
+This is an in-memory macOS example. Tests drive AppKit editing methods.
+Keyboard shortcuts, live input methods, accessibility and scroll performance
+still need interactive evaluation. The iOS check compiles the shared adapter.
+The sample window and its AppKit tests are macOS-only.
