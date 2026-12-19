@@ -41,9 +41,15 @@ public final class LanguageBinding {
     }
 
     public func completions(at offset: Int, trigger: CodeCompletionTrigger) async -> [CodeCompletion] {
-        guard let model = service.model, let ticket = session.begin(.completion, at: offset) else { return [] }
+        await completionOffer(at: offset, trigger: trigger)?.candidates ?? []
+    }
+
+    /// Use this API when acceptance happens later, for example in a menu.
+    public func completionOffer(at offset: Int, trigger: CodeCompletionTrigger) async -> CompletionOffer? {
+        guard let model = service.model, let ticket = session.begin(.completion, at: offset) else { return nil }
         let result = await model.completions(text: ticket.source.text, insertionPoint: offset, trigger: trigger)
-        return !Task.isCancelled && session.accepts(ticket) ? result : []
+        guard !Task.isCancelled, session.accepts(ticket) else { return nil }
+        return CompletionOffer(candidates: result, request: ticket)
     }
 
     public func definitions(at offset: Int) async -> [DocumentLocation] {

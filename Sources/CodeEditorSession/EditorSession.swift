@@ -103,10 +103,7 @@ public final class EditorSession {
     public func begin(_ kind: RequestKind, at offset: Int) -> LanguageRequest? {
         requests[kind] = nil
         guard !isClosed, serviceState == .ready, offset >= 0 else { return nil }
-        let units = source.text.utf16
-        guard offset <= units.count else { return nil }
-        let index = units.index(units.startIndex, offsetBy: offset)
-        if index != units.endIndex && (0xDC00...0xDFFF).contains(units[index]) { return nil }
+        guard source.utf8Range(for: NSRange(location: offset, length: 0)) != nil else { return nil }
         let id = UUID()
         requests[kind] = id
         return LanguageRequest(source: source, kind: kind, utf16Offset: offset, id: id)
@@ -114,6 +111,13 @@ public final class EditorSession {
 
     public func accepts(_ request: LanguageRequest) -> Bool {
         serviceState == .ready && isCurrent(request.source) && requests[request.kind] == request.id
+    }
+
+    /// Claim a still-current result once, at the point of acceptance.
+    public func consume(_ request: LanguageRequest) -> Bool {
+        guard accepts(request) else { return false }
+        requests[request.kind] = nil
+        return true
     }
 
     public func isCurrent(_ snapshot: SourceSnapshot) -> Bool {
