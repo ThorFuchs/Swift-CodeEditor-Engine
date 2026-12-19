@@ -2,6 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import PackageDescription
 
+// Swift-Markdown-Engine declares its SwiftUI products only on Apple hosts.
+var views: [Target.Dependency] = []
+var nativeTests: [Target.Dependency] = []
+#if os(macOS)
+views = [
+    .product(name: "CodeEditorUI", package: "Adapters"),
+    .product(name: "SwiftUIMD", package: "Swift-Markdown-Engine"),
+    .product(name: "SwiftHighlightSwiftUI", package: "Swift-Highlight")
+]
+nativeTests = [
+    .product(name: "SwiftHighlightEditor", package: "Swift-Highlight"),
+    .product(name: "SwiftUIMDEditor", package: "Swift-Markdown-Engine"),
+    .product(name: "CodeEditorUI", package: "Adapters")
+]
+#endif
+
 let package = Package(
     name: "MarkdownPilot",
     platforms: [.macOS(.v15), .iOS(.v18)],
@@ -27,6 +43,12 @@ let package = Package(
             .product(name: "SwiftHighlight", package: "Swift-Highlight"),
             .product(name: "SwiftLSP", package: "Swift-LSP"),
             .product(name: "LanguageServerProtocol", package: "swift-tools-protocols")
-        ])
+        ] + views),
+        .testTarget(name: "MarkdownPilotTests", dependencies: [
+            "MarkdownPilot",
+            .product(name: "CodeEditorSession", package: "Engine"),
+            .product(name: "MarkdownSemantics", package: "Swift-Markdown-Engine"),
+            .product(name: "MarkdownSession", package: "Swift-Markdown-Engine")
+        ] + nativeTests)
     ]
 )

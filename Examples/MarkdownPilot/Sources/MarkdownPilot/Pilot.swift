@@ -32,6 +32,16 @@ private func formulas(_ snapshot: DocumentSnapshot) throws -> [Occurrence] {
 enum MarkdownPilot {
     @MainActor
     static func main() async throws {
+        #if os(macOS)
+        if CommandLine.arguments.contains("--editor") {
+            guard #available(macOS 27, *) else {
+                print("The TextKit pilot requires macOS 27 or later.")
+                return
+            }
+            MarkdownApp.main()
+            return
+        }
+        #endif
         let prefix = "\u{FEFF}# Übung 😀\r\n\r\n"
         let suffix = "\r\n\r\n```text\r\n$α+\\fr$\r\n```\r\n"
         let paragraph = #"First $α+\fr$ and second $α+\fr$."#

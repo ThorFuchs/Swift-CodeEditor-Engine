@@ -49,6 +49,7 @@ jobs:
       - name: Apply a math completion to one Markdown occurrence
         working-directory: Examples/MarkdownPilot
         run: |
+          swift test
           swift build --product MarkdownPilot
           .build/debug/MarkdownPilot
   apple:
@@ -61,6 +62,11 @@ jobs:
         with:
           persist-credentials: false
       - run: swift --version
+      - name: Edit a rendered Markdown block with TextKit 2
+        working-directory: Examples/MarkdownPilot
+        run: |
+          swift test
+          .build/debug/MarkdownPilot
       - run: swift test
       - run: swift test --package-path Adapters
       - name: Build and verify the external formula client
