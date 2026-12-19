@@ -122,7 +122,7 @@ swift run --package-path Examples/MarkdownPilot MarkdownPilot --editor
 | Event | Local state | Document |
 | --- | --- | --- |
 | Open a block | Create one draft and EditorSession for its exact source. Key the TextKit view by opening UUID. | Select the block by ID and revision. Obtain its source from the block plan. |
-| Type or undo | SwiftHighlight updates the text binding. SessionEditor forwards the native range once. | No write or parse. |
+| Type or undo | SessionEditor forwards the native range once and reconciles the binding on both storage and delegate notifications. | No write or parse. |
 | Apply | Capture matching binding and session bytes. Retire the opening after acknowledgement. | Check document identity, active block, span and revision together on the Markdown actor. Skip a byte-identical write. |
 | Type during Apply | Keep the newer local text. Reattach only to the same block with the exact submitted bytes. | Reuse unchanged native preparations. The earlier edit may have changed block structure. |
 | Discard | Close the draft and refresh the page. | No write. Leave another selection alone. |
@@ -144,7 +144,7 @@ exercise two different hosts.
   acknowledgement. It checks the text view identity, selection, newer draft
   and final source after both writes.
 - The existing `MarkdownBlockEditor` accepts a `SessionEditor` through its
-  public editor closure. The test exercises edit, native undo, re-edit and
+  public editor closure. The test exercises edit, native undo, redo, re-edit and
   commit. That model owns its prepared document. It never submits the same
   edit to the sample's MarkdownSession.
 

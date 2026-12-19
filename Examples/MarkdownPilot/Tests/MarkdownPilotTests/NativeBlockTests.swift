@@ -177,13 +177,19 @@ struct NativeBlockTests {
         #expect(model.draft == "First.")
         #expect(session.source.text == "First.")
         #expect(session.source.revision == 2)
-        native.insertText("Revised", replacementRange: word)
+        try #require(undo.canRedo)
+        undo.redo()
+        #expect(native.string == "Second.")
+        #expect(model.draft == "Second.")
+        #expect(session.source.text == "Second.")
         #expect(session.source.revision == 3)
+        native.insertText("Revised", replacementRange: NSRange(location: 0, length: 6))
+        #expect(session.source.revision == 4)
         await model.commit()
         #expect(model.lastError == nil)
         #expect(model.document.source == "# Heading\n\nRevised.\n\nLast.\n")
         try await session.close()
-        print("MarkdownBlockEditor | native edit, undo and re-edit | one committed paragraph")
+        print("MarkdownBlockEditor | native edit, undo, redo and re-edit | one committed paragraph")
     }
 }
 

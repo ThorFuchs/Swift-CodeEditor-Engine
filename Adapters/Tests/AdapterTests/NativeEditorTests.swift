@@ -10,7 +10,8 @@ import Testing
 @MainActor
 struct NativeEditorTests {
     @MainActor private final class Buffer {
-        var text = "let a = 1"
+        var writes = 0
+        var text = "let a = 1" { didSet { writes += 1 } }
     }
 
     @available(macOS 27, *)
@@ -41,10 +42,26 @@ struct NativeEditorTests {
         let editor = try #require(findEditor(in: host))
         #expect(editor.textLayoutManager != nil)
         #expect(editor.string == buffer.text)
+        #expect(window.makeFirstResponder(editor))
         editor.insertText("2", replacementRange: NSRange(location: 8, length: 1))
         #expect(buffer.text == "let a = 2")
         #expect(session.source.text == buffer.text)
         #expect(session.source.revision == 1)
+        #expect(buffer.writes == 1)
+        editor.breakUndoCoalescing()
+        let undo = try #require(editor.undoManager)
+        try #require(undo.canUndo)
+        undo.undo()
+        #expect(buffer.text == "let a = 1")
+        #expect(session.source.text == buffer.text)
+        #expect(session.source.revision == 2)
+        #expect(buffer.writes == 2)
+        try #require(undo.canRedo)
+        undo.redo()
+        #expect(buffer.text == "let a = 2")
+        #expect(session.source.text == buffer.text)
+        #expect(session.source.revision == 3)
+        #expect(buffer.writes == 3)
     }
 }
 #endif

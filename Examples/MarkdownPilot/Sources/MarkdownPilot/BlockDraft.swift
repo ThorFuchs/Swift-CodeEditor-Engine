@@ -12,8 +12,8 @@ extension MarkdownPilot {
         guard let before = await document.snapshot, let descriptor = before.block(block),
               let draft = workspace.active else { throw DraftFailure.noActiveSource }
 
-        // Simulate the two notifications from the native view. Its edit
-        // observer advances the session and its binding supplies the draft.
+        // Simulate the two effects of a native edit. The observer advances
+        // the session and publishes the same text through the binding.
         let text = draft.text
         func type(_ value: String) throws {
             try draft.editor.replace(with: value)

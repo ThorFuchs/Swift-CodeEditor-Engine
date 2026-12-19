@@ -20,12 +20,22 @@ public struct SessionEditor: View {
     }
 
     public var body: some View {
-        CodeEditor(text: $text, language: language)
+        // The text-storage callback also covers native undo and redo. The
+        // delegate binding alone can still hold the pre-undo text at commit.
+        // Both notifications converge here, with only one session revision.
+        let binding = Binding(get: { text }, set: { publish($0) })
+        CodeEditor(text: binding, language: language)
             .onCodeEdit { range, _, value in
                 guard !session.isClosed else { return }
                 _ = try? session.replace(with: value, editedRange: range)
+                publish(value)
             }
             .onDisappear { session.invalidateRequests() }
+    }
+
+    private func publish(_ value: String) {
+        guard !session.isClosed, !text.utf8.elementsEqual(value.utf8) else { return }
+        text = value
     }
 }
 #endif
