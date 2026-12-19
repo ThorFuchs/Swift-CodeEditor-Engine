@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+#if os(macOS)
+import AppKit
+import CodeEditorSession
+import CodeEditorUI
+import SwiftHighlightEditor
+import SwiftUI
+import Testing
+
+@MainActor
+struct NativeEditorTests {
+    @MainActor private final class Buffer {
+        var text = "let a = 1"
+    }
+
+    private func findEditor(in view: NSView) -> NSTextView? {
+        if let editor = view as? NSTextView { return editor }
+        for child in view.subviews {
+            if let editor = findEditor(in: child) { return editor }
+        }
+        return nil
+    }
+
+    @Test func textKitEditReachesHostAndSessionOnce() throws {
+        guard #available(macOS 27, *) else {
+            Issue.record("Run this integration test on macOS 27 or later")
+            return
+        }
+        let buffer = Buffer()
+        let binding = Binding(get: { buffer.text }, set: { buffer.text = $0 })
+        let session = EditorSession(uri: "file:///sample.swift", text: buffer.text)
+        let view = SessionEditor(text: binding, language: "swift", session: session)
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(x: 0, y: 0, width: 460, height: 240)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let editor = try #require(findEditor(in: host))
+        #expect(editor.textLayoutManager != nil)
+        #expect(editor.string == buffer.text)
+        editor.insertText("2", replacementRange: NSRange(location: 8, length: 1))
+        #expect(buffer.text == "let a = 2")
+        #expect(session.source.text == buffer.text)
+        #expect(session.source.revision == 1)
+    }
+}
+#endif

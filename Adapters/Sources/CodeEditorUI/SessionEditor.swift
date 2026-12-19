@@ -23,7 +23,7 @@ public struct SessionEditor: View {
         CodeEditor(text: $text, language: language)
             .onCodeEdit { range, _, value in
                 guard !session.isClosed else { return }
-                try? session.replace(with: value, editedRange: range)
+                _ = try? session.replace(with: value, editedRange: range)
             }
             .onDisappear { session.invalidateRequests() }
     }

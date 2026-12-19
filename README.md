@@ -1,1 +1,75 @@
-# Swift-CodeEditor-Engine
+# Swift CodeEditor Engine
+
+An architecture spike for sharing a source editing session across native Swift
+editors. A session gives asynchronous language requests and change bars a
+common notion of **which document is open and which edit is current**.
+
+The root library uses Swift 6.4 and Foundation. It has no package dependencies.
+The optional adapters use [Swift-Highlight](https://github.com/ThorFuchs/Swift-Highlight),
+[Swift-LSP](https://github.com/ThorFuchs/Swift-LSP) and
+[Swift-Diff](https://github.com/ThorFuchs/Swift-Diff).
+
+## Try it
+
+Run from the checkout root.
+
+```sh
+swift test
+swift test --package-path Adapters
+swift run --package-path Examples/FormulaPilot FormulaPilot
+```
+
+The last command starts [Swift-Math-LSP](https://github.com/ThorFuchs/Swift-Math-LSP)
+in process and opens two virtual files. It checks `\frac` completion inside a
+Markdown formula, the absence of completions in prose, `\sqrt` hover in a
+separate KaTeX file, change bars and rejection of an old diff after a rebase.
+It exits with a failure if a check fails. No server installation or accounts
+are required.
+
+For the interactive sample on macOS 27 with Xcode 27.2, run
+
+```sh
+swift run --package-path Examples/FormulaPilot FormulaPilot --editor
+```
+
+Hover over `\sqrt` or type `\fr`. Edit the expression and choose **Use current
+text as base** to clear the change bars. The window is an in-memory example.
+Closing it discards the text.
+
+## Choose a product
+
+| SwiftPM package | Product | Used for |
+| --- | --- | --- |
+| Root | `CodeEditorSession` | Source snapshots, startup reconciliation, request validity and comparison bases |
+| `Adapters` | `CodeEditorUI` | SwiftUI binding to the existing TextKit 2 editor on macOS and iOS 27 |
+| `Adapters` | `CodeEditorLSP` | One document on a host-supplied Swift-LSP connection |
+| `Adapters` | `CodeEditorDiff` | Change bars computed against an explicit base |
+
+Use the root product by URL or local path. For this spike the nested adapters
+are local path dependencies of a checkout. See the [external client manifest](Examples/FormulaPilot/Package.swift).
+They are not separate URL-addressable releases. Clients rendering static
+snippets can continue to import SwiftHighlight directly.
+
+## Own the session in the host
+
+```swift
+import CodeEditorSession
+
+@MainActor
+func editExample() async throws {
+    let session = EditorSession(uri: "file:///sample.swift", text: "let x = 1")
+    session.setComparisonBase(session.source.text)
+    let before = session.source
+    try session.replace(with: "let x = 2")
+    assert(!session.isCurrent(before))
+    try await session.close()
+}
+```
+
+For an attached editor, pass the host binding and session to `SessionEditor`.
+It reports native edits. Avoid forwarding those same edits a second time.
+Keep the session through view reconstruction. Stop the language service on
+a provider change and close the session on document retirement.
+
+See the [architecture checkpoint](Docs/Architecture.md) for lifetimes,
+dependencies, tested scenarios and limits.

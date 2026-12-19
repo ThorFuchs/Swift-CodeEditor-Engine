@@ -39,6 +39,8 @@ let package = Package(
         ]),
         .testTarget(name: "AdapterTests", dependencies: [
             "CodeEditorLSP", "CodeEditorDiff",
+            .target(name: "CodeEditorUI", condition: .when(platforms: [.macOS])),
+            .product(name: "SwiftHighlightEditor", package: "Swift-Highlight", condition: .when(platforms: [.macOS])),
             .product(name: "CodeEditorSession", package: "Engine"),
             .product(name: "SwiftLSP", package: "Swift-LSP"),
             .product(name: "LanguageServerProtocol", package: "swift-tools-protocols"),

@@ -110,6 +110,7 @@ struct SessionTests {
         #expect(part.begin(.hover, at: 2) == nil)
         #expect(part.begin(.hover, at: -1) == nil)
         #expect(part.begin(.hover, at: 4) == nil)
+        #expect(part.begin(.hover, at: Int.max) == nil)
         let ticket = try #require(part.begin(.hover, at: 3))
         #expect(!main.accepts(ticket))
         try main.replace(with: "edited")
@@ -150,6 +151,47 @@ struct SessionTests {
         try await session.start(retry)
         #expect(retry.opened?.text == "b")
         await #expect(throws: EditorSession.Failure.serviceBusy) { try await session.start(Probe()) }
+        try await session.close()
+    }
+
+    @Test func stoppingTwiceWhileOpeningClosesOnlyOnce() async throws {
+        let session = EditorSession(uri: "file:///example", text: "initial")
+        let probe = Probe(pause: true)
+        let opening = Task { try await session.start(probe) }
+        await probe.waitForOpen()
+        let stop = Task { try await session.stop() }
+        while session.serviceState != .stopping { await Task.yield() }
+        try session.replace(with: "still editing")
+        let second = Task { try await session.stop() }
+        probe.release()
+        try await stop.value
+        try await second.value
+        await #expect(throws: CancellationError.self) { try await opening.value }
+        #expect(probe.closes == 1)
+        #expect(probe.edits.isEmpty)
+        let next = Probe()
+        try await session.start(next)
+        #expect(next.opened?.text == "still editing")
+        try await session.close()
+    }
+
+    @Test func everyWholeReplacementReconstructsTheNewSource() async throws {
+        let probe = Probe()
+        let session = EditorSession(uri: "file:///test", text: "")
+        try await session.start(probe)
+        for before in 0...16 {
+            for after in 0...16 {
+                let old = String(repeating: "a", count: before)
+                let new = String(repeating: "b", count: after)
+                try session.replace(with: old)
+                try session.replace(with: new)
+                let change = try #require(probe.edits.last)
+                let range = change.editedRange
+                let original = NSRange(location: range.location, length: range.length - change.changeInLength)
+                let replacement = (change.snapshot.text as NSString).substring(with: range)
+                #expect((old as NSString).replacingCharacters(in: original, with: replacement) == new)
+            }
+        }
         try await session.close()
     }
 }

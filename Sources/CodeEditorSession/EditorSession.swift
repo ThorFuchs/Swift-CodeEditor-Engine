@@ -104,8 +104,8 @@ public final class EditorSession {
         requests[kind] = nil
         guard !isClosed, serviceState == .ready, offset >= 0 else { return nil }
         let units = source.text.utf16
-        guard let index = units.index(units.startIndex, offsetBy: offset, limitedBy: units.endIndex)
-        else { return nil }
+        guard offset <= units.count else { return nil }
+        let index = units.index(units.startIndex, offsetBy: offset)
         if index != units.endIndex && (0xDC00...0xDFFF).contains(units[index]) { return nil }
         let id = UUID()
         requests[kind] = id

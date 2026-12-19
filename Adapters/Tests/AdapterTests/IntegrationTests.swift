@@ -13,6 +13,8 @@ import Testing
 /// and transport. A hover echoes only the text actually received for its URI.
 private final class EchoServer: LanguageServerHandler {
     let texts = Mutex<[DocumentURI: String]>([:])
+    let receivedHover = AsyncStream<Void>.makeStream()
+    let releaseHover = AsyncStream<Void>.makeStream()
 
     func handle(_ request: any _RequestType, connection: LanguageClientConnection) async -> LSPResult<any ResponseType> {
         switch request {
@@ -22,6 +24,10 @@ private final class EchoServer: LanguageServerHandler {
             )))
         case let hover as HoverRequest:
             let value = texts.withLock { $0[hover.textDocument.uri] } ?? "missing"
+            if value == "defer this response" {
+                receivedHover.continuation.yield(())
+                for await _ in releaseHover.stream { break }
+            }
             let content = MarkupContent(kind: .plaintext, value: value)
             return .success(HoverResponse(contents: .markupContent(content), range: nil))
         case is ShutdownRequest:
@@ -91,6 +97,21 @@ struct IntegrationTests {
         let uri = try DocumentURI(string: part.source.uri)
         let received = handler.texts.withLock { $0[uri] }
         #expect(received == part.source.text)
+
+        // Hold the real response until the text has returned to the same
+        // bytes. A comparison of strings alone would accept this response.
+        try part.replace(with: "defer this response")
+        let delayed = Task {
+            defer { handler.receivedHover.continuation.finish() }
+            return await secondary.hover(at: 1)
+        }
+        var events = handler.receivedHover.stream.makeAsyncIterator()
+        let receivedRequest = await events.next()
+        #expect(receivedRequest != nil)
+        try part.replace(with: "other")
+        try part.replace(with: "defer this response")
+        handler.releaseHover.continuation.finish()
+        #expect(await delayed.value == nil)
         try await part.close()
         #expect(await secondary.hover(at: 0) == nil)
         #expect(await primary.hover(at: 0)?.markdown == "main")

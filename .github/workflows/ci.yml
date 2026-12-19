@@ -1,14 +1,14 @@
 name: Swift
 on:
   push:
-    branches: [main, work/session-spike]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: swift-${{ github.event.pull_request.head.sha || github.sha }}
+  group: swift-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   session:
