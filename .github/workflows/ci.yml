@@ -1,0 +1,25 @@
+name: Swift
+on:
+  push:
+    branches: [main, work/session-spike]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: swift-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+jobs:
+  session:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift package show-dependencies --format json
+      - run: swift test
+      - run: swift build -c release
