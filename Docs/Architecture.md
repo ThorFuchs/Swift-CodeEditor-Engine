@@ -46,7 +46,8 @@ The SwiftPM boundary is intentional. Resolving the root alone requires no
 third-party packages. Resolving `Adapters` can fetch dependencies for all
 three products. Importing one product does not imply that every resolved
 target is linked. The native editor and its package-scoped rendering APIs
-stay in Swift-Highlight. The example alone pins the unreleased math server.
+stay in Swift-Highlight. Only the external consumers pin the unreleased math server. The Markdown
+pilot alone imports the Markdown session and semantics products.
 
 ## One edit through the system
 
@@ -62,6 +63,20 @@ stay in Swift-Highlight. The example alone pins the unreleased math server.
 4. A comparison of the article to its original base marks line 1. Accepting
    the current text as a new base invalidates the first comparison without
    restarting the language server.
+
+## Embedded sources
+
+A [second external client](EmbeddedEditing.md) runs alongside FormulaPilot.
+It maps one literal occurrence from an immutable Markdown revision into an
+editor session. The Markdown actor remains the only writer of document bytes.
+The generic `SourceFragment` in the session package has no Markdown, GFM
+or LSP dependencies.
+
+There are two distinct validity checks. A `CompletionOffer` verifies the
+request again when the host accepts an item. A fragment verifies the host's
+current anchor before projecting a local UTF-16 range into original bytes.
+The host submits that range against its captured base revision. This last
+check closes the gap between local validation and the asynchronous write.
 
 ## Invariants
 
@@ -105,6 +120,7 @@ They do not render a formula or exercise a project's file permissions.
 | `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
 | `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting |
 | Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session |
+| `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
 | `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider and two virtual documents, with no GUI requirement |
 | `cd Adapters && xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build` | iOS Simulator compilation only |
 
@@ -115,7 +131,7 @@ The response must be discarded even though string equality would accept it.
 ## Still open
 
 The sample covers hover, completion, definitions at the API boundary, and diff
-decorations. Diagnostic provenance, fixes, multi-view selection, embedded source
+decorations. Diagnostic provenance, fixes, multi-view selection, non-contiguous source
 maps and a general server registry are outside this spike. No app repository
 is required. Measure large-document edits and IME behavior in a real host before
 choosing a release layout. A release must decide how to distribute the adapters

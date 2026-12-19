@@ -132,5 +132,6 @@ enum MarkdownPilot {
         print("late edit rejected by fragment and by MarkdownSession after paragraph moved")
         try await other.close()
         try await client.shutdown()
+        try await verifyDraft(in: document, block: updated.occurrence.block)
     }
 }

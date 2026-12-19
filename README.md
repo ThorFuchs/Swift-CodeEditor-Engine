@@ -26,6 +26,21 @@ separate KaTeX file, change bars and rejection of an old diff after a rebase.
 It exits with a failure if a check fails. No server installation or accounts
 are required.
 
+## Try a Markdown block
+
+```sh
+swift run --package-path Examples/MarkdownPilot MarkdownPilot
+```
+
+[MarkdownPilot](Examples/MarkdownPilot/Sources/MarkdownPilot/Pilot.swift)
+opens two identical formulas in a paragraph and a fenced literal. It accepts a
+real math completion on the second formula through MarkdownSession, then
+moves the paragraph while another completion is pending. A separate block
+draft check preserves edits made before the previous submission is acknowledged.
+Read [the mapping and ownership rules](Docs/EmbeddedEditing.md).
+
+## Try the native editor
+
 For the interactive sample on macOS 27 with Xcode 27.2, run
 
 ```sh
@@ -40,7 +55,7 @@ Closing it discards the text.
 
 | SwiftPM package | Product | Used for |
 | --- | --- | --- |
-| Root | `CodeEditorSession` | Source snapshots, startup reconciliation, request validity and comparison bases |
+| Root | `CodeEditorSession` | Source snapshots, literal fragments, startup reconciliation, request validity and comparison bases |
 | `Adapters` | `CodeEditorUI` | SwiftUI binding to the existing TextKit 2 editor on macOS and iOS 27 |
 | `Adapters` | `CodeEditorLSP` | One document on a host-supplied Swift-LSP connection |
 | `Adapters` | `CodeEditorDiff` | Change bars computed against an explicit base |
