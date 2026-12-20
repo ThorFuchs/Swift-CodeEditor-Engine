@@ -1,0 +1,145 @@
+# Architecture checkpoint • source sessions
+
+**Status** Experimental. The scope is a host-driven source session, a native
+input bridge and two optional integrations. The pilot makes no downstream
+migration or release decision.
+
+## Boundaries
+
+| Owner | State and operations |
+| --- | --- |
+| Host | Authoritative text binding, URI assignment, file and project access, connection creation and shutdown, comparison base selection, save and publish |
+| EditorSession | Immutable values of the host text, opening identity, monotonic edit revision, one language binding, current request IDs and comparison base identity |
+| Native editor | TextKit layout, IME composition, undo, selection, scrolling, lexical highlighting |
+| Language provider | Document synchronization, versioning, protocol, transport, feature translation |
+| Diff provider | Line comparison and conversion to editor decorations |
+
+One session represents one open source. An application can share a connection
+between sessions for different URIs. The application must serialize the final
+close and reopen of the same URI on that connection. Each binding is exclusive
+to one session. A host that embeds a fragment must also validate the mapping
+back to the outer document before applying a change.
+
+### Product dependencies
+
+Arrows point from consumer to provider. The diagram shows direct product
+uses grouped by function. The package manifests list all dependencies.
+
+```mermaid
+flowchart TD
+    P["FormulaPilot"] --> U["CodeEditorUI"]
+    P --> L["CodeEditorLSP"]
+    P --> D["CodeEditorDiff"]
+    P --> M["SwiftMathLSP"]
+    U --> C["CodeEditorSession"]
+    L --> C
+    D --> C
+    U --> H["SwiftHighlightEditor"]
+    L --> E["SwiftLSPEditor"]
+    E --> H
+    L --> S["SwiftLSP"]
+    M --> S
+    D --> F["SwiftDiff and SwiftDiffHighlight"]
+```
+
+The SwiftPM boundary is intentional. Resolving the root alone requires no
+third-party packages. Resolving `Adapters` can fetch dependencies for all
+three products. Importing one product does not imply that every resolved
+target is linked. The native editor and its package-scoped rendering APIs
+stay in Swift-Highlight. Only the external consumers pin the unreleased math server. The Markdown
+pilot alone imports the Markdown session and semantics products.
+
+## One edit through the system
+
+1. The host opens `article.md` with `Area $x$` and keeps the text as the diff
+   base. A second session opens `formula.katex` on the same connection.
+2. The edit replaces `x` with `\fr`. The post-edit UTF-16 range begins at 6
+   and has length 3. The length delta is 2. Swift-LSP therefore replaces one
+   old unit. Only the article advances to revision 1.
+3. The language binding asks for completion at offset 9. SwiftLSPEditor
+   orders and flushes prior edits. The server offers `\frac` over `6..<9`.
+   The same request inside prose returns no candidates. The independent
+   formula still supplies `\sqrt` hover.
+4. A comparison of the article to its original base marks line 1. Accepting
+   the current text as a new base invalidates the first comparison without
+   restarting the language server.
+
+## Embedded sources
+
+A [second external client](EmbeddedEditing.md) runs alongside FormulaPilot.
+It maps one literal occurrence from an immutable Markdown revision into an
+editor session. The Markdown actor remains the only writer of document bytes in this path.
+On macOS the [interactive pilot](EmbeddedEditing.md#native-block-editing)
+places one SessionEditor among native MarkdownView rows. The host scopes its
+binding to one opening, coordinates Apply and Discard, and keeps newer drafts.
+A separate compatibility test injects the editor into SwiftUIMDEditor. Its
+current model already has its own commit queue, so that test uses the model
+as its sole writer.
+The generic `SourceFragment` in the session package has no Markdown, GFM
+or LSP dependencies.
+
+There are two distinct validity checks. A `CompletionOffer` verifies the
+request again when the host accepts an item. A fragment verifies the host's
+current anchor before projecting a local UTF-16 range into original bytes.
+The host submits that range against its captured base revision. This last
+check closes the gap between local validation and the asynchronous write.
+
+## Invariants
+
+- The opening ID changes even when a URI is reused. Every reported edit
+  advances the revision, including undo and canonically equivalent strings.
+  A snapshot holds a Swift string value. It is not a second editable buffer.
+- The service opens one explicit snapshot. While it opens, edits update
+  the session. On success a single full-range replacement catches up from
+  that original snapshot before new requests are admitted. A shrink from
+  `abcde` to `abc` has a delta of −2. The old range has length 5.
+- A session serializes open and close. A stopped service cannot become ready
+  after its open completes. A provider must finish opening or report failure.
+  Transport timeouts and process lifetime belong to the host.
+- A request captures its source and a per-kind ID. Another request of the
+  same kind supersedes it. Edits and service stops invalidate all requests.
+  Cursor-only moves should call `invalidateRequests()` if the host does not
+  issue a replacement request. The sample invalidates on view disappearance.
+- Native ranges are post-edit UTF-16 ranges for a single contiguous edit.
+  Callers must provide accurate ranges. Omit the range on bulk replacement.
+  The adapter delegates LSP line mapping to Swift-LSP.
+- The comparison base has its own identity. Compute on a worker and check
+  again on the main actor immediately before display. A host can retain
+  highlighted lines independently of the diff markers.
+
+### Observed on the first Linux integration run
+
+The [external client on Swift 6.4](https://github.com/ThorFuchs/Swift-CodeEditor-Engine/actions/runs/50539577419/job/155944122841)
+resolved Swift-Highlight 1.12.0, Swift-LSP 0.5.0, Swift-Diff 0.4.0,
+Swift-JSON 1.14.0, swift-tools-protocols 0.0.10 and Swift-Math-Engine 1.0.1.
+Swift-Math-LSP was pinned to
+[2d51866](https://github.com/ThorFuchs/Swift-Math-LSP/commit/2d51866202cbac506f5860fcabbe8390113bebfa).
+The driver confirmed the completion range, prose exclusion, hover and stale
+comparison rejection described above. These checks cover source editing.
+They do not render a formula or exercise a project's file permissions.
+
+## How to verify
+
+| Command from the repository root | Evidence |
+| --- | --- |
+| `swift package show-dependencies --format json` | Empty root dependency set |
+| `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
+| `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting |
+| Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session |
+| `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
+| `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
+| `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider and two virtual documents, with no GUI requirement |
+| `cd Adapters && xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build` | iOS Simulator compilation only |
+
+The test echo server uses the same clients as the real provider. It deliberately
+holds a hover while the host changes the text and restores its previous bytes.
+The response must be discarded even though string equality would accept it.
+
+## Still open
+
+The sample covers hover, completion, definitions at the API boundary, and diff
+decorations. Diagnostic provenance, fixes, multi-view selection, non-contiguous source
+maps and a general server registry are outside this spike. No app repository
+is required. Measure large-document edits and IME behavior in a real host before
+choosing a release layout. A release must decide how to distribute the adapters
+by URL without forcing their dependency graph on small clients.

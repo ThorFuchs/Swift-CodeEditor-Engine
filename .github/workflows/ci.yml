@@ -1,0 +1,79 @@
+name: Swift
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: swift-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  session:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift package show-dependencies --format json
+      - run: swift test
+      - run: swift build -c release
+  adapters:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    container: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: swift package --package-path Adapters show-dependencies --format json
+      - run: swift test --package-path Adapters
+      - name: Build and verify the external formula client
+        working-directory: Examples/FormulaPilot
+        run: |
+          swift build --product FormulaPilot
+          .build/debug/FormulaPilot
+  markdown:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    container: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Apply a math completion to one Markdown occurrence
+        working-directory: Examples/MarkdownPilot
+        run: |
+          swift test
+          swift build --product MarkdownPilot
+          .build/debug/MarkdownPilot
+  apple:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - name: Edit a rendered Markdown block with TextKit 2
+        working-directory: Examples/MarkdownPilot
+        run: |
+          swift test
+          .build/debug/MarkdownPilot
+      - run: swift test
+      - run: swift test --package-path Adapters
+      - name: Build and verify the external formula client
+        working-directory: Examples/FormulaPilot
+        run: |
+          swift build --product FormulaPilot
+          .build/debug/FormulaPilot
+      - name: Compile the native view for iOS Simulator
+        working-directory: Adapters
+        run: xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build
