@@ -253,6 +253,22 @@ demonstrates both lifetimes. The shared Typst test uses the real Swift-LSP
 codec and an echo handler. It checks routing and connection ownership.
 The actual Typst server and the CodeDocs helper remain in their host apps.
 
+## Selection and cursor state
+
+`SessionEditor(text:selection:language:session:)` passes a host
+`Binding<TextSelection?>` to Swift Highlight's `CodeEditor`. The existing
+initializer is unchanged. Indices refer to the bound text. Cursor, focus,
+undo manager and marked text stay with TextKit. Each view keeps its own
+selection, so two views of different sources never share a caret.
+
+A selection change never creates a revision. It invalidates
+cursor-dependent requests when the cursor moves at an unchanged revision
+or when the host sets a selection, for example to reveal a search result.
+The editor publishes its caret one run loop turn after an edit. That
+publication does not invalidate a completion request that was started for
+the new text. Key the view by opening when the host reopens a URI. A
+closed session ignores late callbacks from its earlier view.
+
 ## Invariants
 
 - The opening ID changes even when a URI is reused. Every reported edit
@@ -302,7 +318,7 @@ Swift-Math-Engine 1.0.1. CI prints the resolved graph before it runs the pilot.
 | `swift test --package-path Examples/BlockPilot` | Navigation, stale writes, fence round trips, real math diagnostics, semantic tokens, completion and hover. Native TextKit on macOS |
 | `BLOCKPILOT_SOURCEKIT_LSP="$(command -v sourcekit-lsp)" swift test --package-path Examples/BlockPilot --filter localSourceKit` | Linux or macOS with SourceKit-LSP on PATH. Report and clear a Swift error |
 | Xcode, BlockPilot-Package scheme, iOS 27 iPhone simulator | UIKit edits, final bytes, block switch, discard and native math feedback |
-| Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session |
+| Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session. Selection in both directions across a non-BMP character and a combining sequence, edit, undo, redo and reveal, two independent views, marked text, focus change and reopening the same URI |
 | `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
 | `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider (Swift-Math-LSP 0.1.1 on Swift-LSP 0.5.1) and three virtual documents, including hover at line 10, character 200 and an empty provisional report. No GUI requirement |
@@ -316,7 +332,7 @@ The response must be discarded even though string equality would accept it.
 
 The sample covers hover, completion, definitions at the API boundary, and diff
 decorations. Confirmed diagnostic versions need the upstream callback described
-under [diagnostic provenance](#diagnostic-provenance). Fixes, multi-view selection,
+under [diagnostic provenance](#diagnostic-provenance). Fixes, multiple views of one session,
 non-contiguous source maps and automatic server discovery are outside this spike. No app repository
 is required. Measure large-document edits and IME behavior in a real host before
 choosing a release layout. A release must decide how to distribute the adapters

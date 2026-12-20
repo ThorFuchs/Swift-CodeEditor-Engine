@@ -101,7 +101,7 @@ For the interactive sample on macOS 27 with Xcode 27.2, run
 swift run --package-path Examples/FormulaPilot FormulaPilot --editor
 ```
 
-Hover over `\sqrt` or type `\fr`. Edit the expression and choose **Use current
+Hover over `\sqrt` or type `\fr`. The footer shows the caret line and column, and **Select \\frac** reveals a range through the selection binding. Edit the expression and choose **Use current
 text as base** to clear the change bars. The window is an in-memory example.
 Closing it discards the text.
 
