@@ -1,4 +1,16 @@
-# Swift CodeEditor Engine
+<!-- swift-banner:start -->
+<h1 align="center" id="swift-codeeditor-engine">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Docs/Identity/compact/dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="Docs/Identity/compact/light.svg">
+    <img alt="Swift Code Editor Engine" src="Docs/Identity/compact/light.png" width="100%">
+  </picture>
+</h1>
+<!-- swift-banner:end -->
+
+[![CI](https://github.com/ThorFuchs/Swift-CodeEditor-Engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThorFuchs/Swift-CodeEditor-Engine/actions/workflows/ci.yml)
+[![Swift 6.4](https://img.shields.io/badge/Swift-6.4-orange.svg)](https://www.swift.org)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 An architecture spike for sharing a source editing session across native Swift
 editors. A session gives asynchronous language requests and change bars a
