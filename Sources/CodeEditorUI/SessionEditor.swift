@@ -89,7 +89,37 @@ public struct SessionEditor: View {
 
     private func publish(_ value: String) {
         guard !session.isClosed, !text.utf8.elementsEqual(value.utf8) else { return }
+        // A view's binding can return the value it held at the last view
+        // update. Both native notifications of one edit, and every view of
+        // the session, would then write the same text again. Write each
+        // revision of the session's text once.
+        let current = session.source
+        let isSessionText = current.text.utf8.elementsEqual(value.utf8)
+        if isSessionText, HostWrites.shared.wrote(current, for: session) { return }
         text = value
+        if isSessionText { HostWrites.shared.record(current, for: session) }
+    }
+}
+
+/// The last session revision each session's views wrote to the host.
+@MainActor
+final class HostWrites {
+    static let shared = HostWrites()
+    private struct Entry {
+        weak var session: EditorSession?
+        var opening: UUID
+        var revision: UInt64
+    }
+    private var entries: [ObjectIdentifier: Entry] = [:]
+
+    func wrote(_ source: SourceSnapshot, for session: EditorSession) -> Bool {
+        guard let entry = entries[ObjectIdentifier(session)], entry.session === session else { return false }
+        return entry.opening == source.opening && entry.revision == source.revision
+    }
+
+    func record(_ source: SourceSnapshot, for session: EditorSession) {
+        entries = entries.filter { $0.value.session != nil }
+        entries[ObjectIdentifier(session)] = Entry(session: session, opening: source.opening, revision: source.revision)
     }
 }
 
