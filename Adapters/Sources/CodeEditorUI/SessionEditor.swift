@@ -6,15 +6,34 @@ import SwiftUI
 
 /// A host-owned binding plus the existing native editor. Language services
 /// and change bars are optional. Attach editor modifiers to the returned view.
+///
+/// Pass a selection binding to follow the cursor or reveal a range, as with
+/// `CodeEditor`. Its indices refer to the bound text. A selection change
+/// without an edit leaves the session's revision alone and invalidates
+/// cursor-dependent requests, so a late hover or completion cannot land at
+/// the new location. Cursor, focus, undo and marked text stay with TextKit.
 @available(macOS 27, iOS 27, *)
 @MainActor
 public struct SessionEditor: View {
     @Binding private var text: String
+    private let selection: Binding<TextSelection?>?
     private let language: String?
     private let session: EditorSession
+    @State private var cursor = CursorTracker()
 
     public init(text: Binding<String>, language: String?, session: EditorSession) {
         _text = text
+        selection = nil
+        self.language = language
+        self.session = session
+    }
+
+    public init(
+        text: Binding<String>, selection: Binding<TextSelection?>,
+        language: String?, session: EditorSession
+    ) {
+        _text = text
+        self.selection = selection
         self.language = language
         self.session = session
     }
@@ -24,7 +43,7 @@ public struct SessionEditor: View {
         // delegate binding alone can still hold the pre-undo text at commit.
         // Both notifications converge here, with only one session revision.
         let binding = Binding(get: { text }, set: { publish($0) })
-        CodeEditor(text: binding, language: language)
+        editor(text: binding)
             .onCodeEdit { range, _, value in
                 guard !session.isClosed else { return }
                 _ = try? session.replace(with: value, editedRange: range)
@@ -33,9 +52,54 @@ public struct SessionEditor: View {
             .onDisappear { session.invalidateRequests() }
     }
 
+    @ViewBuilder
+    private func editor(text: Binding<String>) -> some View {
+        if let selection {
+            // Both directions pass through the tracker: the editor reads the
+            // host's value during an update and writes cursor movement back.
+            let tracked = Binding<TextSelection?>(
+                get: {
+                    let value = selection.wrappedValue
+                    cursor.observe(value, in: session, fromEditor: false)
+                    return value
+                },
+                set: { value in
+                    cursor.observe(value, in: session, fromEditor: true)
+                    selection.wrappedValue = value
+                }
+            )
+            CodeEditor(text: text, selection: tracked, language: language)
+        } else {
+            CodeEditor(text: text, language: language)
+        }
+    }
+
     private func publish(_ value: String) {
         guard !session.isClosed, !text.utf8.elementsEqual(value.utf8) else { return }
         text = value
+    }
+}
+
+/// Distinguishes a cursor move from the selection change that follows an
+/// edit. The native editor publishes its selection one run loop turn after
+/// the edit, when a completion request for the new text may already be
+/// pending. That request must survive. A move at an unchanged revision, or
+/// any selection the host sets, makes cursor-dependent replies obsolete.
+@MainActor
+final class CursorTracker {
+    private var seen: TextSelection?
+    private var position: (opening: UUID, revision: UInt64)?
+
+    func observe(_ value: TextSelection?, in session: EditorSession, fromEditor: Bool) {
+        let current = (session.source.opening, session.source.revision)
+        guard value != seen else {
+            if position == nil { position = current }
+            return
+        }
+        seen = value
+        let moved = position.map { $0.opening == current.0 && $0.revision == current.1 } ?? true
+        if !fromEditor || moved { session.invalidateRequests() }
+        position = current
     }
 }
 #endif

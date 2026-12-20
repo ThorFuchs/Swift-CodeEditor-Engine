@@ -11,7 +11,8 @@ import Testing
 
 /// A deterministic server behind the real Swift-LSP client, protocol codec
 /// and transport. A hover echoes only the text actually received for its URI.
-private final class EchoServer: LanguageServerHandler {
+final class EchoServer: LanguageServerHandler {
+    let shutdowns = Mutex(0)
     let languages = Mutex<[DocumentURI: String]>([:])
     let texts = Mutex<[DocumentURI: String]>([:])
     let receivedHover = AsyncStream<DocumentURI>.makeStream()
@@ -32,6 +33,7 @@ private final class EchoServer: LanguageServerHandler {
             let content = MarkupContent(kind: .plaintext, value: value)
             return .success(HoverResponse(contents: .markupContent(content), range: nil))
         case is ShutdownRequest:
+            shutdowns.withLock { $0 += 1 }
             return .success(VoidResponse())
         default:
             return .failure(.methodNotFound(type(of: request).method))

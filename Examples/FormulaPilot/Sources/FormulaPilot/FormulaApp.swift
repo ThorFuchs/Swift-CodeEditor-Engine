@@ -23,6 +23,7 @@ struct FormulaApp: App {
 private struct FormulaWindow: View {
     private static let initial = #"\sqrt[3]{x} + \frac{1}{2}"#
     @State private var text = initial
+    @State private var selection: TextSelection?
     @State private var session = EditorSession(uri: "file:///example.katex", text: initial)
     @State private var service: DocumentLanguageService?
     private var binding: LanguageBinding? { service?.binding }
@@ -36,11 +37,25 @@ private struct FormulaWindow: View {
     }
     @State private var bars = CodeLineDecorations()
 
+    /// Line and UTF-16 column of the caret, from the editor's selection.
+    private var cursor: String {
+        guard let selection, case .selection(let range) = selection.indices,
+              range.lowerBound <= text.endIndex else { return "" }
+        let before = text[..<range.lowerBound]
+        let line = before.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        let start = before.lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
+        let column = text.utf16.distance(from: start, to: range.lowerBound) + 1
+        return "Line \(line), Column \(column)"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Label("example.katex", systemImage: "function")
                 Spacer()
+                Button("Select \\frac") {
+                    if let range = text.range(of: #"\frac"#) { selection = TextSelection(range: range) }
+                }
                 Button("Use current text as base") {
                     session.setComparisonBase(session.source.text)
                     bars = CodeLineDecorations()
@@ -48,7 +63,7 @@ private struct FormulaWindow: View {
             }
             .padding()
             Divider()
-            SessionEditor(text: $text, language: "latex", session: session)
+            SessionEditor(text: $text, selection: $selection, language: "latex", session: session)
                 .codeLineNumbers()
                 .codeLineDecorations(bars)
                 .codeBracketMatching()
@@ -72,6 +87,8 @@ private struct FormulaWindow: View {
             Divider()
             HStack {
                 Text(status)
+                Spacer()
+                Text(cursor)
                 Spacer()
                 Text(#"Type \fr or hover over \sqrt"#)
             }

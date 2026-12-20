@@ -2,8 +2,8 @@ name: Swift
 on:
   push:
     branches: [main]
+  # Stacked pull requests target another pull request's branch.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,6 +37,7 @@ jobs:
         working-directory: Examples/FormulaPilot
         run: |
           swift build --product FormulaPilot
+          swift package show-dependencies
           .build/debug/FormulaPilot
   markdown:
     runs-on: ubuntu-24.04

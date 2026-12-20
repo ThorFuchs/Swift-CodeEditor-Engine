@@ -27,10 +27,9 @@ let package = Package(
         // Keep prerelease dependencies in this external consumer.
         .package(url: "https://github.com/ThorFuchs/Swift-Markdown-Engine.git",
                  revision: "2f6914e29a1231b3384c0a7ed66d0eeef63e67d9", traits: []),
-        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git",
-                 revision: "2d51866202cbac506f5860fcabbe8390113bebfa"),
+        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", .upToNextMinor(from: "0.1.1")),
         .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git", from: "1.12.0"),
-        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.1")),
         .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10"))
     ],
     targets: [

@@ -31,7 +31,7 @@ public final class LanguageBinding {
         let service = Service(client: EditorDocumentClient(
             uri: uri, language: language,
             connection: connection, capabilities: capabilities, diagnostics: diagnostics
-        ))
+        ), store: diagnostics)
         try await session.start(service)
         return LanguageBinding(session: session, service: service, connection: connection)
     }
@@ -46,11 +46,19 @@ public final class LanguageBinding {
         if service.client.isOpen { try? await session.stop() }
     }
 
-    /// SwiftUI observes these values through the binding. A nil snapshot
-    /// distinguishes a pending result from a server reporting no problems.
-    public var diagnostics: [CodeDiagnostic] { service.feedback.diagnostics }
-    public var diagnosticSource: SourceSnapshot? { service.feedback.diagnosticSource }
+    /// The latest report while its source is still the session's current
+    /// source. Nil means pending, offline or superseded, which is distinct
+    /// from a server reporting no problems.
+    public var diagnosticReport: DiagnosticReport? {
+        guard let report = service.feedback.report, session.isCurrent(report.source) else { return nil }
+        return report
+    }
+
+    /// SwiftUI observes these values through the binding.
+    public var diagnostics: [CodeDiagnostic] { diagnosticReport?.diagnostics ?? [] }
+    public var diagnosticSource: SourceSnapshot? { diagnosticReport?.source }
     public var semanticHighlights: [SemanticHighlight] { service.feedback.highlights }
+    var deliveredReports: Int { service.feedback.deliveries }
     public var completionTriggerCharacters: Set<Character> { service.client.completionTriggerCharacters }
 
     public func hover(at offset: Int) async -> CodeHover? {
@@ -80,13 +88,13 @@ public final class LanguageBinding {
     @MainActor @Observable
     fileprivate final class Feedback {
         var highlights: [SemanticHighlight] = []
-        var diagnostics: [CodeDiagnostic] = []
-        var diagnosticSource: SourceSnapshot?
+        var report: DiagnosticReport?
+        /// Counts accepted reports for deterministic tests.
+        @ObservationIgnored var deliveries = 0
 
         func clear() {
             highlights = []
-            diagnostics = []
-            diagnosticSource = nil
+            report = nil
         }
     }
 
@@ -96,15 +104,22 @@ public final class LanguageBinding {
     private final class Service: DocumentService {
         let client: EditorDocumentClient
         let feedback = Feedback()
+        private let store: DiagnosticsStore
         private var source: SourceSnapshot?
 
-        init(client: EditorDocumentClient) {
+        init(client: EditorDocumentClient, store: DiagnosticsStore) {
             self.client = client
+            self.store = store
             client.currentText = { [weak self] in self?.source?.text }
             client.onDiagnostics = { [weak self] diagnostics in
                 guard let self, let source else { return }
-                feedback.diagnostics = diagnostics
-                feedback.diagnosticSource = source
+                // EditorDocumentClient drops a report whose version differs
+                // from the synchronized text, but its callback does not say
+                // whether the server sent a version at all.
+                feedback.report = DiagnosticReport(
+                    diagnostics: diagnostics, source: source, isVersionConfirmed: false
+                )
+                feedback.deliveries += 1
             }
             client.onSemanticHighlights = { [weak self] highlights in
                 guard let self, source != nil else { return }
@@ -113,6 +128,10 @@ public final class LanguageBinding {
         }
 
         func open(_ source: SourceSnapshot) async throws {
+            // The store outlives openings, and Swift-LSP restarts document
+            // versions at 1. An entry for an earlier opening of this URI must
+            // not be replayed into this one.
+            await store.remove(client.uri)
             self.source = source
             try await client.open(text: source.text)
         }
@@ -127,7 +146,29 @@ public final class LanguageBinding {
         func close() async throws {
             source = nil
             feedback.clear()
-            try await client.close()
+            do { try await client.close() } catch {
+                await store.remove(client.uri)
+                throw error
+            }
+            await store.remove(client.uri)
         }
     }
+}
+
+/// Diagnostics as Swift-LSP delivered them for one local source.
+///
+/// Swift-LSP 0.5.1 delivers a report only while the editor still has the
+/// synchronized text, and drops a report whose server version differs from
+/// it. A report without a server version cannot prove which bytes the server
+/// analyzed, and the delivery callback does not say whether a version was
+/// present. Treat every report as provisional until `isVersionConfirmed`
+/// is true. Show it, but never derive an edit or fix from it without a new,
+/// revision-checked request.
+public struct DiagnosticReport: Sendable {
+    public let diagnostics: [CodeDiagnostic]
+    /// The session source that was current when the report arrived.
+    public let source: SourceSnapshot
+    /// True only when the server named the analyzed version and it matched
+    /// `source`. Requires an upstream callback that carries the version.
+    public let isVersionConfirmed: Bool
 }
