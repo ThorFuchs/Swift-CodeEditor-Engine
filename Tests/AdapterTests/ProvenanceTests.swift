@@ -119,7 +119,8 @@ struct ProvenanceTests {
         let session = EditorSession(uri: uri, text: "let a")
         try await route.withBinding(to: session) { binding in
             try await harness.publish("unversioned", uri: uri, version: nil)
-            try await waitUntil { binding.deliveredReports == 1 }
+            try await waitUntil { binding.deliveredReports >= 1 }
+            try #require(binding.deliveredReports == 1)
             let opened = session.source
             #expect(binding.diagnosticReport?.source.revision == 0)
 
@@ -132,18 +133,23 @@ struct ProvenanceTests {
             #expect(binding.diagnosticReport == nil)
 
             // Version 1 analyzed identical bytes but belongs to an older
-            // revision. Swift-LSP drops it. The current version arrives next.
+            // revision. Swift-LSP drops it. The store keeps only the latest
+            // entry per URI, so give the stale one time to be processed
+            // before the current version replaces it.
             try await harness.publish("stale", uri: uri, version: 1)
+            #expect(await binding.hover(at: 0)?.markdown == "let a")
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(binding.deliveredReports == 1)
+            #expect(binding.diagnosticReport == nil)
             try await harness.publish("current", uri: uri, version: 3)
-            try await waitUntil { binding.deliveredReports == 2 }
-            #expect(binding.diagnostics.map(\.message) == ["current"])
+            try await waitUntil { binding.diagnostics.map(\.message) == ["current"] }
             #expect(binding.diagnosticSource?.revision == 2)
 
             // Without a version the report is attributed to the bytes the
             // editor has now. It stays provisional and cannot validate the
             // snapshot a host captured before the edit.
             try await harness.publish("absent", uri: uri, version: nil)
-            try await waitUntil { binding.deliveredReports == 3 }
+            try await waitUntil { binding.diagnostics.map(\.message) == ["absent"] }
             let report = try #require(binding.diagnosticReport)
             #expect(report.diagnostics.map(\.message) == ["absent"])
             #expect(!report.isVersionConfirmed)
