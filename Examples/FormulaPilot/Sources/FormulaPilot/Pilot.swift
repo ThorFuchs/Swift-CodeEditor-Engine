@@ -29,11 +29,14 @@ final class FormulaServer {
         }
     }
 
-    func attach(_ session: EditorSession, language: Language) async throws -> LanguageBinding {
-        try await LanguageBinding.attach(
-            to: session, language: language, connection: client,
-            capabilities: capabilities, diagnostics: diagnostics
+    var registry: LanguageServiceRegistry {
+        var registry = LanguageServiceRegistry()
+        let math = LanguageServiceProvider(
+            name: "Math LSP", sharing: client, capabilities: capabilities, diagnostics: diagnostics
         )
+        registry.setProvider(math, for: Language(rawValue: "katex"), in: .document)
+        registry.setProvider(math, for: .markdown, in: .document)
+        return registry
     }
 
     func shutdown() async throws { try await client.shutdown() }
@@ -41,7 +44,7 @@ final class FormulaServer {
 
 @main
 enum Pilot {
-    enum Failure: Error { case hover, completion, outsideFormula, changeBars, staleDiff }
+    enum Failure: Error { case route, hover, completion, outsideFormula, changeBars, staleDiff }
 
     @MainActor
     static func main() async throws {
@@ -54,8 +57,31 @@ enum Pilot {
         let server = try await FormulaServer()
         let formula = EditorSession(uri: "file:///formula.katex", text: #"\sqrt[3]{x}"#)
         let article = EditorSession(uri: "file:///article.md", text: #"Area $x$"#)
-        let tex = try await server.attach(formula, language: Language(rawValue: "katex"))
-        let markdown = try await server.attach(article, language: .markdown)
+        let registry = server.registry
+        do {
+            guard let math = registry.resolve(.fileExtension("katex")),
+                  let prose = registry.resolve(.fileExtension("md")) else { throw Failure.route }
+            try await math.withBinding(to: formula) { tex in
+                try await prose.withBinding(to: article) { markdown in
+                    try await verifyArticle(article, markdown)
+                }
+                // Closing Markdown must leave the standalone formula connected.
+                guard await tex.hover(at: 2)?.markdown.contains(#"\sqrt"#) == true else {
+                    throw Failure.hover
+                }
+                print(#"formula.katex | \sqrt hover after closing article.md | one server, two documents"#)
+            }
+        } catch {
+            try? await server.shutdown()
+            throw error
+        }
+        try await article.close()
+        try await formula.close()
+        try await server.shutdown()
+    }
+
+    @MainActor
+    static func verifyArticle(_ article: EditorSession, _ markdown: LanguageBinding) async throws {
         article.setComparisonBase(article.source.text)
         try article.replace(with: #"Area $\fr$"#, editedRange: NSRange(location: 6, length: 3))
 
@@ -66,19 +92,12 @@ enum Pilot {
         guard await markdown.completions(at: 2, trigger: .invoked).isEmpty else {
             throw Failure.outsideFormula
         }
-        guard let hover = await tex.hover(at: 2), hover.markdown.contains(#"\sqrt"#) else {
-            throw Failure.hover
-        }
         guard let input = article.comparison() else { throw Failure.changeBars }
         let bars = ChangeBars(input)
         guard bars.decorations(in: article)?.diffMarkers[1] == .changed else { throw Failure.changeBars }
         article.setComparisonBase(article.source.text)
         guard bars.decorations(in: article) == nil else { throw Failure.staleDiff }
         print("article.md revision \(input.source.revision) | \(fraction.label) at UTF-16 6..<9 | outside math: none")
-        print(#"formula.katex | \sqrt hover confirmed | one server, two documents"#)
         print("line 1 modified | late result discarded after rebase")
-        try await article.close()
-        try await formula.close()
-        try await server.shutdown()
     }
 }

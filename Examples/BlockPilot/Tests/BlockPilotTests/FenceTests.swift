@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import CodeEditorLSP
 import CodeEditorSession
+import LanguageServerProtocol
 import Foundation
 import MarkdownSession
 import SwiftHighlight
@@ -19,11 +21,13 @@ func waitForFence(_ condition: () -> Bool) async throws {
 
 @MainActor
 struct FenceTests {
-    private func open(_ source: String, row: Int = 0) async throws -> (BlockDocument, BlockOpening) {
+    private func open(
+        _ source: String, row: Int = 0, registry: LanguageServiceRegistry = .blockPilot()
+    ) async throws -> (BlockDocument, BlockOpening) {
         let page = try await BlockDocument(source: source)
         try #require(page.model.rows.indices.contains(row))
         await page.model.activate(page.model.rows[row].id)
-        let active = BlockOpening(model: page.model, request: try #require(page.model.caretRequest))
+        let active = BlockOpening(model: page.model, request: try #require(page.model.caretRequest), registry: registry)
         return (page, active)
     }
 
@@ -49,6 +53,34 @@ struct FenceTests {
         let expected = head + "~~~~~Swift\r\nlet n = 1\r\n  ~~~~\r\nlet m = 2\r\n~~~~~" + tail
         #expect(after.source.bytes == Array(expected.utf8))
         #expect(after.blocks.count == 3)
+    }
+
+    @Test func typstUsesTheHostRegistrationAndKeepsItsOriginalAlias() async throws {
+        var registry = LanguageServiceRegistry.blockPilot()
+        let snippet = "~~~Typ\n= Heading\n~~~"
+        let (_, offline) = try await open(snippet, registry: registry)
+        let route = try #require(offline.fence?.route)
+        #expect(route.syntax == "typst")
+        #expect(offline.editor.source.uri.hasSuffix(".typ"))
+        #expect(route.providerName == nil)
+        let tokens = try Highlighter.shared.highlightStrict(offline.text, as: route.syntax).tokens
+        #expect(tokens.contains { !$0.scopes.isEmpty })
+
+        var requestedURI: String?
+        let injected = LanguageServiceProvider(name: "Test host") { uri in
+            requestedURI = uri.stringValue
+            throw CancellationError()
+        }
+        registry.setProvider(injected, for: Language(rawValue: "typst"), in: .fence)
+        let (page, opening) = try await open(snippet, registry: registry)
+        let service = FenceService(opening: opening)
+        await service.run()
+        #expect(requestedURI == opening.editor.source.uri)
+        #expect(service.binding == nil)
+        opening.text = "= Edited"
+        await page.model.commit()
+        let snapshot = try #require(await page.session.snapshot)
+        #expect(snapshot.source.bytes == Array("~~~Typ\n= Edited\n~~~".utf8))
     }
 
     @Test func plainAndAmbiguousRowsStayMarkdown() async throws {
@@ -154,11 +186,13 @@ struct FenceTests {
 
     #if os(macOS) || os(Linux)
     @Test func unavailableExecutableLeavesSwiftEditable() async throws {
-        let (page, opening) = try await open("~~~swift\nlet a = 1\n~~~")
-        let service = FenceService(opening: opening, sourceKit: .sourceKit(
+        var registry = LanguageServiceRegistry.blockPilot()
+        registry.setProvider(.sourceKit(
             executable: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
             arguments: []
-        ))
+        ), for: .swift, in: .fence)
+        let (page, opening) = try await open("~~~swift\nlet a = 1\n~~~", registry: registry)
+        let service = FenceService(opening: opening)
         await service.run()
         #expect(service.status == "Language service unavailable")
         #expect(service.binding == nil)
@@ -173,11 +207,13 @@ struct FenceTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["BLOCKPILOT_SOURCEKIT_LSP"] != nil))
     func localSourceKitReportsAndClearsASwiftError() async throws {
         let binary = try #require(ProcessInfo.processInfo.environment["BLOCKPILOT_SOURCEKIT_LSP"])
-        let (page, opening) = try await open("~~~swift\nlet answer =\n~~~")
-        try #require(opening.fence?.language == "swift")
-        let service = FenceService(opening: opening, sourceKit: .sourceKit(
+        var registry = LanguageServiceRegistry.blockPilot()
+        registry.setProvider(.sourceKit(
             executable: URL(fileURLWithPath: binary), arguments: []
-        ))
+        ), for: .swift, in: .fence)
+        let (page, opening) = try await open("~~~swift\nlet answer =\n~~~", registry: registry)
+        try #require(opening.fence?.language == "swift")
+        let service = FenceService(opening: opening)
         let running = Task { await service.run() }
         defer { running.cancel() }
         try await waitForFence { service.diagnostics.contains { $0.severity == .error } }

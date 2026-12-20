@@ -105,13 +105,27 @@ Hover over `\sqrt` or type `\fr`. Edit the expression and choose **Use current
 text as base** to clear the change bars. The window is an in-memory example.
 Closing it discards the text.
 
+## Share language services between editors
+
+The [language service registry](Docs/Architecture.md#language-service-registry)
+in CodeEditorLSP selects host-provided servers for standalone documents and
+embedded fences independently. The same Typst profile recognizes a
+`.typ` file and a `typst` or `typ` fence. The samples include Typst syntax.
+A host can supply an initialized Typst session to enable language features.
+No Typst compiler or application dependency is added here.
+
+FormulaPilot shares one real math connection across two documents. After
+closing the Markdown document it queries the remaining KaTeX document.
+BlockPilot creates a fresh server for each visible math opening and can
+accept a custom registry through `BlockPage(document:registry:)`.
+
 ## Choose a product
 
 | SwiftPM package | Product | Used for |
 | --- | --- | --- |
 | Root | `CodeEditorSession` | Source snapshots, literal fragments, startup reconciliation, request validity and comparison bases |
 | `Adapters` | `CodeEditorUI` | SwiftUI binding to the existing TextKit 2 editor on macOS and iOS 27 |
-| `Adapters` | `CodeEditorLSP` | One document on a host-supplied Swift-LSP connection |
+| `Adapters` | `CodeEditorLSP` | Resolve languages, manage individual document bindings and borrow or own Swift-LSP connections |
 | `Adapters` | `CodeEditorDiff` | Change bars computed against an explicit base |
 
 Use the root product by URL or local path. For this spike the nested adapters

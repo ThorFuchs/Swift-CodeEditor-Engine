@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import Foundation
-import SwiftHighlight
+import CodeEditorLSP
 import SwiftUIMDCore
 
 /// One literal, closed, top-level fence in the model's normalized source.
 /// The Markdown parser chooses the block. The checks here only establish
 /// that a body-only editor can reproduce its envelope without guessing.
+@MainActor
 struct CodeFence {
-    let language: String
-    let syntax: String
+    let route: LanguageRoute
+    var language: String { route.language.rawValue }
+    var syntax: String { route.syntax }
     let body: String
     private let marker: Character
     private let header: String
@@ -17,18 +19,13 @@ struct CodeFence {
     private let closingCount: Int
     private let emptySeparator: Bool
 
-    init?(_ block: PreparedBlock, source: String) {
+    init?(_ block: PreparedBlock, source: String, registry: LanguageServiceRegistry) {
         guard case .code(let code) = block.content, code.fence != nil else { return nil }
         let info = code.info.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if info == "math" || info == "katex" || info == "tex-math" {
-            language = "katex"
-            syntax = "latex"
-        } else {
-            guard let tag = CodeHighlightLanguage.explicit(for: code),
-                  let canonical = Highlighter.shared.canonicalLanguageName(for: tag) else { return nil }
-            language = canonical
-            syntax = canonical
-        }
+        // Markdown admission owns the special math and diagram rules.
+        guard info == "math" || CodeHighlightLanguage.explicit(for: code) != nil,
+              let resolved = registry.resolve(.fence(info)) else { return nil }
+        route = resolved
         guard let marker = source.first, marker == "~" || marker == "\u{60}",
               let first = source.firstIndex(of: "\n"), let last = source.lastIndex(of: "\n") else { return nil }
         let header = String(source[..<first])

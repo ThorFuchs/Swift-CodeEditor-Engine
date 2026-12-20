@@ -128,13 +128,11 @@ If a pasted line could close the block, the host lengthens the delimiters
 just enough to contain it. Undo within the same opening restores their
 original widths. SessionEditorBackend remains the sole document writer.
 
-Swift Highlight supplies lexical syntax. The host routes KaTeX to the
-in-process math server. On macOS an explicit flag enables a local
-SourceKit-LSP process for Swift. The host fixes the executable and arguments.
-A fence cannot select a command. Each visible active row starts its own
-connection without a workspace. Disappearance cancels the service, and
-reappearance waits for teardown before attaching again. Connection failure
-leaves lexical editing available.
+Swift Highlight supplies lexical syntax. The sample registers an in-process
+server for KaTeX. On macOS an explicit flag enables local SourceKit-LSP
+for Swift. The host fixes the executable and arguments. A fence cannot select
+a command. These two providers start fresh connections without a workspace.
+Connection failure leaves lexical editing available.
 
 CodeEditorLSP uses Swift-LSP's EditorDocumentClient to synchronize text and
 translate ranges. Each edit or close clears the previous feedback. A nil
@@ -143,6 +141,66 @@ the local source when Swift-LSP delivered diagnostics, including an empty
 report. Swift-LSP checks versions when the server supplies them. A server
 that omits versions cannot prove which revision it analyzed. The host checks
 the active opening again before returning requests to the native editor.
+
+## Language service registry
+
+`LanguageServiceRegistry` is a host-owned value in CodeEditorLSP. It starts
+empty. A host maps a wire language and scope to one provider. Calling
+`setProvider` again replaces that entry, or removes it with nil. A resolved
+route captures the selection for one opening. Looking up a route never
+starts a server. File detection, sandbox permissions, workspace roots and
+access to executable tools remain with the host.
+
+| Input | Swift Highlight | LSP identifier | Suffix | Sample policy |
+| --- | --- | --- | --- | --- |
+| `katex`, also `math` and `tex-math` in fences | latex | katex | katex | In-process math server |
+| `md` file | markdown | markdown | md | Math regions in FormulaPilot |
+| `swift` | swift | swift | swift | Opt-in SourceKit-LSP for macOS fences |
+| `typ`, `typst` | typst | typst | typ | Syntax until a host supplies a server |
+| `objectivec` | objectivec | objective-c | m | Host can supply a project server |
+| Other registered grammars such as `js` | canonical name | canonical name | canonical name | Syntax until explicitly registered |
+
+Use `.language` for a language already detected by the host, `.fileExtension`
+for a simple suffix and `.fence` for a parser-approved token. Document and
+fence registrations do not inherit from each other. An unknown input
+returns nil. For Markdown, CodeFence retains the parser's admission rules.
+
+### Connection ownership
+
+- **Fresh.** A `LanguageServiceProvider(name:request:connect:)` closure returns
+  a fresh Swift-LSP connection for the URI. The adapter starts its transport
+  if necessary, observes diagnostics, initializes it and shuts it down after
+  the document closes. CodeDocs can supply its process or helper transport
+  and a workspace-specific initialize request from its existing controller.
+- **Shared.** A host that already owns an initialized connection supplies
+  its negotiated capabilities and the same diagnostics store. Each binding
+  sends didOpen and didClose for one URI. The host controls server shutdown
+  and serializes access to each URI. A server limited to a single document
+  needs a dedicated instance for each independent source.
+
+For example, a TypstDocs host can use its existing `LanguageSession` with
+a standalone editor. The app retains the session, preview and project.
+Register it only for the document that owns this URI. A host embedding
+a new snippet must supply an independent session for that snippet when
+the server is in single-document mode.
+
+```swift
+let typst = LanguageServiceProvider(
+    name: "Typst", sharing: host.connection,
+    capabilities: host.capabilities, diagnostics: host.diagnostics
+)
+var services = LanguageServiceRegistry()
+services.setProvider(typst, for: Language(rawValue: "typst"), in: .document)
+let route = services.resolve(.fileExtension("typ"))
+let service = DocumentLanguageService(session: editor, route: route)
+```
+
+Keep the service with the opening and call `await service.run()` in the
+view task. A subsequent appearance waits for the previous binding to close.
+Use `route.withBinding(to:perform:)` for a bounded operation. FormulaPilot
+demonstrates both lifetimes. The shared Typst test uses the real Swift-LSP
+codec and an echo handler. It checks routing and connection ownership.
+The actual Typst server and the CodeDocs helper remain in their host apps.
 
 ## Invariants
 
@@ -202,7 +260,7 @@ The response must be discarded even though string equality would accept it.
 
 The sample covers hover, completion, definitions at the API boundary, and diff
 decorations. Unversioned diagnostic provenance, fixes, multi-view selection, non-contiguous source
-maps and a general server registry are outside this spike. No app repository
+maps and automatic server discovery are outside this spike. No app repository
 is required. Measure large-document edits and IME behavior in a real host before
 choosing a release layout. A release must decide how to distribute the adapters
 by URL without forcing their dependency graph on small clients.

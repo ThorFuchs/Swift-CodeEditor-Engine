@@ -12,8 +12,10 @@ import SwiftLSPEditor
 public final class LanguageBinding {
     private let session: EditorSession
     private let service: Service
+    private let connection: LanguageServerConnection
 
-    private init(session: EditorSession, service: Service) {
+    private init(session: EditorSession, service: Service, connection: LanguageServerConnection) {
+        self.connection = connection
         self.session = session
         self.service = service
     }
@@ -31,7 +33,17 @@ public final class LanguageBinding {
             connection: connection, capabilities: capabilities, diagnostics: diagnostics
         ))
         try await session.start(service)
-        return LanguageBinding(session: session, service: service)
+        return LanguageBinding(session: session, service: service, connection: connection)
+    }
+
+    func waitForDisconnect() async {
+        for await _ in await connection.notifications() {}
+    }
+
+    func detach() async {
+        // The host may have stopped this binding and attached a successor
+        // while the operation was suspended.
+        if service.client.isOpen { try? await session.stop() }
     }
 
     /// SwiftUI observes these values through the binding. A nil snapshot

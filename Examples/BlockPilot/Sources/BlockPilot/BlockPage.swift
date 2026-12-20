@@ -14,23 +14,22 @@ import SwiftUIMDEditor
 public struct BlockPage: View {
     private let document: BlockDocument
 
-    private let sourceKit: FenceServer?
+    private let registry: LanguageServiceRegistry
 
     public init(document: BlockDocument, enableSourceKit: Bool = false) {
+        self.init(document: document, registry: .blockPilot(enableSourceKit: enableSourceKit))
+    }
+
+    public init(document: BlockDocument, registry: LanguageServiceRegistry) {
         self.document = document
-        #if os(macOS)
-        sourceKit = enableSourceKit
-            ? .sourceKit(executable: URL(fileURLWithPath: "/usr/bin/xcrun"), arguments: ["sourcekit-lsp"]) : nil
-        #else
-        sourceKit = nil
-        #endif
+        self.registry = registry
     }
 
     public var body: some View {
         let model = document.model
         MarkdownBlockEditor(model, editor: { input in
             if let request = input.caret {
-                ActiveRow(input: input, model: model, request: request, sourceKit: sourceKit)
+                ActiveRow(input: input, model: model, request: request, registry: registry)
                     .id(request)
             }
         }, placeholder: { input in
@@ -47,10 +46,10 @@ private final class NativeInput: ObservableObject {
     let focus: CodeEditorFocusRequest
     let service: FenceService
 
-    init(model: MarkdownBlockEditorModel, request: BlockCaretRequest, sourceKit: FenceServer?) {
-        let opening = BlockOpening(model: model, request: request)
+    init(model: MarkdownBlockEditorModel, request: BlockCaretRequest, registry: LanguageServiceRegistry) {
+        let opening = BlockOpening(model: model, request: request, registry: registry)
         self.opening = opening
-        self.service = FenceService(opening: opening, sourceKit: sourceKit)
+        self.service = FenceService(opening: opening)
         self.focus = CodeEditorFocusRequest(insertionPoint: opening.offset)
     }
 }
@@ -59,9 +58,9 @@ private struct ActiveRow: View {
     let input: MarkdownBlockEditorInput
     @StateObject private var state: NativeInput
 
-    init(input: MarkdownBlockEditorInput, model: MarkdownBlockEditorModel, request: BlockCaretRequest, sourceKit: FenceServer?) {
+    init(input: MarkdownBlockEditorInput, model: MarkdownBlockEditorModel, request: BlockCaretRequest, registry: LanguageServiceRegistry) {
         self.input = input
-        _state = StateObject(wrappedValue: NativeInput(model: model, request: request, sourceKit: sourceKit))
+        _state = StateObject(wrappedValue: NativeInput(model: model, request: request, registry: registry))
     }
 
     var body: some View {

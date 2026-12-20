@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import CodeEditorLSP
 import CodeEditorSession
 import Foundation
 import Observation
@@ -38,7 +39,10 @@ final class BlockOpening {
     private var codeBody: String?
     private let model: MarkdownBlockEditorModel
 
-    init(model: MarkdownBlockEditorModel, request: BlockCaretRequest) {
+    init(
+        model: MarkdownBlockEditorModel, request: BlockCaretRequest,
+        registry: LanguageServiceRegistry = .blockPilot()
+    ) {
         self.model = model
         self.request = request
         // An older prepared occurrence is not evidence for a new draft.
@@ -48,12 +52,12 @@ final class BlockOpening {
         let fence = row.flatMap { row -> CodeFence? in
             guard let source = model.document.source(of: row.block),
                   source.utf8.elementsEqual(raw.utf8) else { return nil }
-            return CodeFence(row.block, source: raw)
+            return CodeFence(row.block, source: raw, registry: registry)
         }
         let text = fence?.body ?? raw
         self.fence = fence
         self.codeBody = fence?.body
-        let suffix = fence?.language ?? "md"
+        let suffix = fence?.route.fileExtension ?? "md"
         let uri = "file:///sample/\(UUID().uuidString).\(suffix)"
         self.editor = EditorSession(uri: uri, text: text)
         self.offset = Self.caretOffset(request.placement, in: text)
