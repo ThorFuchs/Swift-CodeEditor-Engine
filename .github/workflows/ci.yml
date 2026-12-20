@@ -52,8 +52,11 @@ jobs:
           swift test
           swift build --product MarkdownPilot
           .build/debug/MarkdownPilot
-      - name: Check continuous caret and write through SessionEditorBackend
-        run: swift test --package-path Examples/BlockPilot
+      - name: Verify fenced code with the toolchain language server
+        run: |
+          set -eu
+          sourcekit=$(command -v sourcekit-lsp)
+          BLOCKPILOT_SOURCEKIT_LSP="$sourcekit" swift test --package-path Examples/BlockPilot
   apple:
     runs-on: xcode-27
     timeout-minutes: 35

@@ -7,6 +7,7 @@ import Testing
 import UIKit
 @testable import BlockPilot
 
+@Suite(.serialized)
 @MainActor
 struct UIKitTests {
     private func editors(in view: UIView) -> [CodeTextView] {
@@ -72,6 +73,17 @@ struct UIKitTests {
         #expect(final.revision == saved.revision)
         #expect(final.source.bytes == saved.source.bytes)
         print("UIKit | hosted Markdown block, TextKit 2, marked text and discard | one document write")
+    }
+    @Test func fencedLanguageFeedbackReachesTheNativeEditor() async throws {
+        let page = try await BlockDocument(source: "~~~katex\n\\frac{a}{\n~~~\n\nNext.\n")
+        await page.model.activate(try #require(page.model.rows.first).id)
+        let host = UIHostingController(rootView: BlockPage(document: page))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 720))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let native = try await editor(in: host.view)
+        try await verifyNativeFence(page, native)
     }
 }
 #endif

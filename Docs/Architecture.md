@@ -46,8 +46,8 @@ The SwiftPM boundary is intentional. Resolving the root alone requires no
 third-party packages. Resolving `Adapters` can fetch dependencies for all
 three products. Importing one product does not imply that every resolved
 target is linked. The native editor and its package-scoped rendering APIs
-stay in Swift-Highlight. Only the external consumers pin the unreleased math server. The Markdown
-pilot alone imports the Markdown session and semantics products.
+stay in Swift-Highlight. Only the external consumers pin the unreleased math server. The two Markdown
+pilots import the Markdown session and semantics products.
 
 ## One edit through the system
 
@@ -113,6 +113,37 @@ dictation or VoiceOver is a separate test. The editing backend inherits the
 model's Swift String comparison for dirty drafts, so normalization-only
 changes are outside this pilot's byte-preservation guarantee.
 
+### Language services in fenced blocks
+
+The Markdown parser identifies code. BlockPilot requires a closed,
+unindented fence with a recognized language, a matching draft and a literal
+that agrees byte for byte with the prepared body. An ambiguous opening,
+unknown tag, extra metadata or a specialized diagram stays in the full
+Markdown editor. The pilot has no language picker.
+
+The opening owns a virtual URI and a body-local UTF-16 coordinate space.
+The last newline before the closing marker belongs to the envelope.
+The host rebuilds the draft using its original tag, marker and whitespace.
+If a pasted line could close the block, the host lengthens the delimiters
+just enough to contain it. Undo within the same opening restores their
+original widths. SessionEditorBackend remains the sole document writer.
+
+Swift Highlight supplies lexical syntax. The host routes KaTeX to the
+in-process math server. On macOS an explicit flag enables a local
+SourceKit-LSP process for Swift. The host fixes the executable and arguments.
+A fence cannot select a command. Each visible active row starts its own
+connection without a workspace. Disappearance cancels the service, and
+reappearance waits for teardown before attaching again. Connection failure
+leaves lexical editing available.
+
+CodeEditorLSP uses Swift-LSP's EditorDocumentClient to synchronize text and
+translate ranges. Each edit or close clears the previous feedback. A nil
+`diagnosticSource` means pending or offline. A populated snapshot identifies
+the local source when Swift-LSP delivered diagnostics, including an empty
+report. Swift-LSP checks versions when the server supplies them. A server
+that omits versions cannot prove which revision it analyzed. The host checks
+the active opening again before returning requests to the native editor.
+
 ## Invariants
 
 - The opening ID changes even when a URI is reused. Every reported edit
@@ -154,8 +185,9 @@ They do not render a formula or exercise a project's file permissions.
 | `swift package show-dependencies --format json` | Empty root dependency set |
 | `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
 | `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting |
-| `swift test --package-path Examples/BlockPilot` | Reopening an identical row, Unicode caret placement, stale commits and, on macOS, native composition and movement |
-| Xcode, BlockPilot-Package scheme, iOS 27 iPhone simulator | UIKit edit in the actual Markdown view, final bytes, block switch and discard |
+| `swift test --package-path Examples/BlockPilot` | Navigation, stale writes, fence round trips, real math diagnostics, semantic tokens, completion and hover. Native TextKit on macOS |
+| `BLOCKPILOT_SOURCEKIT_LSP="$(command -v sourcekit-lsp)" swift test --package-path Examples/BlockPilot --filter localSourceKit` | Linux or macOS with SourceKit-LSP on PATH. Report and clear a Swift error |
+| Xcode, BlockPilot-Package scheme, iOS 27 iPhone simulator | UIKit edits, final bytes, block switch, discard and native math feedback |
 | Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session |
 | `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
@@ -169,7 +201,7 @@ The response must be discarded even though string equality would accept it.
 ## Still open
 
 The sample covers hover, completion, definitions at the API boundary, and diff
-decorations. Diagnostic provenance, fixes, multi-view selection, non-contiguous source
+decorations. Unversioned diagnostic provenance, fixes, multi-view selection, non-contiguous source
 maps and a general server registry are outside this spike. No app repository
 is required. Measure large-document edits and IME behavior in a real host before
 choosing a release layout. A release must decide how to distribute the adapters

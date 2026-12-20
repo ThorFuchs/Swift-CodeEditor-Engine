@@ -7,6 +7,7 @@ import SwiftUI
 import Testing
 @testable import BlockPilot
 
+@Suite(.serialized)
 @MainActor
 struct AppKitTests {
     private func editors(in view: NSView) -> [CodeTextView] {
@@ -77,6 +78,18 @@ struct AppKitTests {
         let final = try #require(await page.session.snapshot)
         #expect(final.revision == saved.revision)
         print("AppKit | marked text, committed kana, Down, Up and Escape | one document write")
+    }
+    @Test func fencedLanguageFeedbackReachesTheNativeEditor() async throws {
+        let page = try await BlockDocument(source: "~~~katex\n\\frac{a}{\n~~~\n\nNext.\n")
+        await page.model.activate(try #require(page.model.rows.first).id)
+        let view = NSHostingView(rootView: BlockPage(document: page))
+        view.frame = NSRect(x: 0, y: 0, width: 680, height: 480)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = view
+        let native = try await focusedEditor(in: view)
+        try await verifyNativeFence(page, native)
     }
 }
 #endif

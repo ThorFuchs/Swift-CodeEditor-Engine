@@ -65,18 +65,33 @@ With Xcode 27.2 on macOS 27, run the second interactive example.
 swift run --package-path Examples/BlockPilot BlockPilotApp
 ~~~
 
-Type in the active paragraph. Press Down on its last line or Up on its first
-line to enter the adjacent block. In this example Escape and Command-Return
-apply the draft and leave the row. The explicit Apply sample above uses
-Escape to discard. Both samples keep the document in memory.
+The opening KaTeX block has a missing closing brace. Hover over `\sqrt`,
+type `\fr` to try completion and finish the expression with `}`. Watch the
+diagnostic count disappear. Only the body is editable in this mode. Press
+Down on the last line to enter the paragraph and again to reach Swift.
+Escape and Command-Return apply the draft and leave the row. The explicit
+Apply sample above uses Escape to discard. Both samples live in memory.
 
-[BlockPilot](Examples/BlockPilot) connects the upstream Markdown block view
-to MarkdownSession through its editing backend. Only this consumer pins
-the unreleased Swift Highlight embedding modifiers. Run
+The [block editor](Examples/BlockPilot) uses Swift Highlight for recognized
+code fences and the in-process math server for KaTeX. To also start Xcode's
+local SourceKit-LSP when editing a Swift fence, opt in on macOS.
+
+~~~sh
+swift run --package-path Examples/BlockPilot BlockPilotApp --sourcekit-lsp
+~~~
+
+Try removing `365.25` from the Swift example and then restoring it. The
+server sees a virtual snippet without a project. Swift on iOS and other
+recognized languages use lexical highlighting. See the [fence rules](Docs/Architecture.md#language-services-in-fenced-blocks)
+for fallback behavior and connection lifetime.
+
 ~~~sh
 swift test --package-path Examples/BlockPilot
+BLOCKPILOT_SOURCEKIT_LSP="$(command -v sourcekit-lsp)" swift test --package-path Examples/BlockPilot --filter localSourceKit
 ~~~
-for the navigation checks and the hosted AppKit test on macOS.
+
+The first command includes math and navigation tests, plus native tests on
+macOS. The second requires a toolchain with `sourcekit-lsp` on PATH.
 
 ## Try the formula editor
 

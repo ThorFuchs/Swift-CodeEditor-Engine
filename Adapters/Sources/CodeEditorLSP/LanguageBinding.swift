@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import CodeEditorSession
 import LanguageServerProtocol
+import Observation
 import SwiftHighlight
 import SwiftLSP
 import SwiftLSPEditor
@@ -25,18 +26,24 @@ public final class LanguageBinding {
         diagnostics: DiagnosticsStore
     ) async throws -> LanguageBinding {
         let uri = try DocumentURI(string: session.source.uri)
-        let service = Service { source in
-            EditorLanguageModel(uri: uri, language: language, text: source.text,
-                                connection: connection, capabilities: capabilities,
-                                diagnostics: diagnostics)
-        }
+        let service = Service(client: EditorDocumentClient(
+            uri: uri, language: language,
+            connection: connection, capabilities: capabilities, diagnostics: diagnostics
+        ))
         try await session.start(service)
         return LanguageBinding(session: session, service: service)
     }
 
+    /// SwiftUI observes these values through the binding. A nil snapshot
+    /// distinguishes a pending result from a server reporting no problems.
+    public var diagnostics: [CodeDiagnostic] { service.feedback.diagnostics }
+    public var diagnosticSource: SourceSnapshot? { service.feedback.diagnosticSource }
+    public var semanticHighlights: [SemanticHighlight] { service.feedback.highlights }
+    public var completionTriggerCharacters: Set<Character> { service.client.completionTriggerCharacters }
+
     public func hover(at offset: Int) async -> CodeHover? {
-        guard let model = service.model, let ticket = session.begin(.hover, at: offset) else { return nil }
-        let result = await model.hover(text: ticket.source.text, offset: offset)
+        guard service.client.isOpen, let ticket = session.begin(.hover, at: offset) else { return nil }
+        let result = await service.client.hover(text: ticket.source.text, offset: offset)
         return !Task.isCancelled && session.accepts(ticket) ? result : nil
     }
 
@@ -46,42 +53,69 @@ public final class LanguageBinding {
 
     /// Use this API when acceptance happens later, for example in a menu.
     public func completionOffer(at offset: Int, trigger: CodeCompletionTrigger) async -> CompletionOffer? {
-        guard let model = service.model, let ticket = session.begin(.completion, at: offset) else { return nil }
-        let result = await model.completions(text: ticket.source.text, insertionPoint: offset, trigger: trigger)
+        guard service.client.isOpen, let ticket = session.begin(.completion, at: offset) else { return nil }
+        let result = await service.client.completions(text: ticket.source.text, insertionPoint: offset, trigger: trigger)
         guard !Task.isCancelled, session.accepts(ticket) else { return nil }
         return CompletionOffer(candidates: result, request: ticket)
     }
 
     public func definitions(at offset: Int) async -> [DocumentLocation] {
-        guard let model = service.model, let ticket = session.begin(.definition, at: offset) else { return [] }
-        let result = await model.definitions(text: ticket.source.text, offset: offset)
+        guard service.client.isOpen, let ticket = session.begin(.definition, at: offset) else { return [] }
+        let result = await service.client.definitions(text: ticket.source.text, offset: offset)
         return !Task.isCancelled && session.accepts(ticket) ? result : []
     }
 
+    @MainActor @Observable
+    private final class Feedback {
+        var highlights: [SemanticHighlight] = []
+        var diagnostics: [CodeDiagnostic] = []
+        var diagnosticSource: SourceSnapshot?
+
+        func clear() {
+            highlights = []
+            diagnostics = []
+            diagnosticSource = nil
+        }
+    }
+
+    /// The Swift-LSP client handles batching, protocol versions and range
+    /// translation. The adapter only owns the lifetime of visible results.
     @MainActor
     private final class Service: DocumentService {
-        private let makeModel: (SourceSnapshot) -> EditorLanguageModel
-        private(set) var model: EditorLanguageModel?
+        let client: EditorDocumentClient
+        let feedback = Feedback()
+        private var source: SourceSnapshot?
 
-        init(makeModel: @escaping (SourceSnapshot) -> EditorLanguageModel) {
-            self.makeModel = makeModel
+        init(client: EditorDocumentClient) {
+            self.client = client
+            client.currentText = { [weak self] in self?.source?.text }
+            client.onDiagnostics = { [weak self] diagnostics in
+                guard let self, let source else { return }
+                feedback.diagnostics = diagnostics
+                feedback.diagnosticSource = source
+            }
+            client.onSemanticHighlights = { [weak self] highlights in
+                guard let self, source != nil else { return }
+                feedback.highlights = highlights
+            }
         }
 
         func open(_ source: SourceSnapshot) async throws {
-            let model = makeModel(source)
-            self.model = model
-            try await model.start()
+            self.source = source
+            try await client.open(text: source.text)
         }
 
         func enqueue(_ edit: SourceEdit) {
-            model?.edit(editedRange: edit.editedRange, changeInLength: edit.changeInLength,
+            source = edit.snapshot
+            feedback.clear()
+            client.edit(editedRange: edit.editedRange, changeInLength: edit.changeInLength,
                         text: edit.snapshot.text)
         }
 
         func close() async throws {
-            let closing = model
-            model = nil
-            try await closing?.stop()
+            source = nil
+            feedback.clear()
+            try await client.close()
         }
     }
 }

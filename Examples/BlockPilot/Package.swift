@@ -17,7 +17,16 @@ nativeTests = [.product(name: "SwiftHighlightEditor", package: "Swift-Highlight"
 apps = [.executableTarget(name: "BlockPilotApp", dependencies: ["BlockPilot"])]
 #endif
 
+let languages: [Target.Dependency] = [
+    .product(name: "CodeEditorLSP", package: "Adapters"),
+    .product(name: "SwiftHighlight", package: "Swift-Highlight"),
+    .product(name: "SwiftMathLSP", package: "Swift-Math-LSP"),
+    .product(name: "SwiftLSP", package: "Swift-LSP"),
+    .product(name: "LanguageServerProtocol", package: "swift-tools-protocols")
+]
+
 let markdown: [Target.Dependency] = [
+    .product(name: "SwiftUIMDCore", package: "Swift-Markdown-Engine"),
     .product(name: "MarkdownSession", package: "Swift-Markdown-Engine"),
     .product(name: "MarkdownSemantics", package: "Swift-Markdown-Engine"),
     .product(name: "MarkdownSessionEditing", package: "Swift-Markdown-Engine"),
@@ -31,6 +40,10 @@ let package = Package(
     dependencies: [
         .package(name: "Engine", path: "../.."),
         .package(name: "Adapters", path: "../../Adapters"),
+        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git",
+                 revision: "2d51866202cbac506f5860fcabbe8390113bebfa"),
+        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10")),
         // SessionEditorBackend and the embedding modifiers are pinned here
         // so the reusable adapter keeps its released dependency range.
         .package(url: "https://github.com/ThorFuchs/Swift-Markdown-Engine.git",
@@ -41,7 +54,9 @@ let package = Package(
     targets: [
         .target(name: "BlockPilot", dependencies: [
             .product(name: "CodeEditorSession", package: "Engine")
-        ] + markdown + ui),
-        .testTarget(name: "BlockPilotTests", dependencies: ["BlockPilot"] + markdown + nativeTests)
+        ] + markdown + languages + ui),
+        .testTarget(name: "BlockPilotTests", dependencies: [
+            "BlockPilot", .product(name: "CodeEditorSession", package: "Engine")
+        ] + markdown + languages + nativeTests)
     ] + apps
 )
