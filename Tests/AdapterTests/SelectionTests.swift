@@ -253,5 +253,44 @@ struct SelectionTests {
         #expect(first.source.revision == revision)
         try await second.close()
     }
+
+    @Test func keyboardNavigationAndAccessibilityExposeTheSameState() async throws {
+        guard #available(macOS 27, *) else {
+            Issue.record("Run this integration test on macOS 27 or later")
+            return
+        }
+        let pane = Pane(Self.text)
+        try await pane.session.start(SilentService())
+        let (window, view, found) = try host([pane])
+        defer { window.close() }
+        let editor = try #require(found.first)
+        #expect(window.makeFirstResponder(editor))
+        #expect(editor.accessibilityRole() == .textArea)
+        #expect(editor.accessibilityValue() as? String == pane.text)
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        try await settle(view) { pane.range == NSRange(location: 0, length: 0) }
+
+        // Arrow keys step over the emoji's surrogate pair and the combining
+        // sequence as single characters.
+        editor.moveRight(nil)
+        editor.moveRight(nil)
+        editor.moveRight(nil)
+        try await settle(view) { pane.range == NSRange(location: 5, length: 0) }
+        #expect(editor.accessibilitySelectedTextRange() == NSRange(location: 5, length: 0))
+        editor.moveToEndOfLine(nil)
+        try await settle(view) { pane.range == NSRange(location: 15, length: 0) }
+        editor.moveWordLeftAndModifySelection(nil)
+        try await settle(view) { pane.range == NSRange(location: 12, length: 3) }
+        #expect(editor.accessibilitySelectedText() == "key")
+        #expect(pane.session.source.revision == 0)
+
+        // Focus leaves and returns without touching text or selection.
+        #expect(window.makeFirstResponder(nil))
+        #expect(window.firstResponder !== editor)
+        #expect(window.makeFirstResponder(editor))
+        #expect(editor.selectedRange() == NSRange(location: 12, length: 3))
+        #expect(pane.session.source.revision == 0)
+        try await pane.session.close()
+    }
 }
 #endif

@@ -371,12 +371,15 @@ The test echo server uses the same clients as the real provider. It deliberately
 holds a hover while the host changes the text and restores its previous bytes.
 The response must be discarded even though string equality would accept it.
 
+The end-to-end evidence for standalone documents and embedded blocks,
+timings and accessibility checks are collected in [Qualification](Qualification.md).
+
 ## Still open
 
 The sample covers hover, completion, definitions at the API boundary, and diff
 decorations. Confirmed diagnostic versions need the upstream callback described
 under [diagnostic provenance](#diagnostic-provenance). Fixes, multiple views of one session,
 non-contiguous source maps and automatic server discovery are outside this spike. No app repository
-is required. Measure large-document edits and IME behavior in a real host before
-choosing a release layout. A release must decide on a tag and version policy. The
+is required. TextKit layout of large documents, live input methods and
+VoiceOver still need a real host. See [Qualification](Qualification.md). A release must decide on a tag and version policy. The
 traits already keep the adapters' dependency graph away from small clients.
