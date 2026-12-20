@@ -40,9 +40,8 @@ let package = Package(
     dependencies: [
         .package(name: "Engine", path: "../.."),
         .package(name: "Adapters", path: "../../Adapters"),
-        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git",
-                 revision: "2d51866202cbac506f5860fcabbe8390113bebfa"),
-        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", .upToNextMinor(from: "0.1.1")),
+        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.1")),
         .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10")),
         // SessionEditorBackend and the embedding modifiers are pinned here
         // so the reusable adapter keeps its released dependency range.

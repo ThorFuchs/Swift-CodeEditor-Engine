@@ -44,7 +44,7 @@ final class FormulaServer {
 
 @main
 enum Pilot {
-    enum Failure: Error { case route, hover, completion, outsideFormula, changeBars, staleDiff }
+    enum Failure: Error { case route, hover, completion, outsideFormula, changeBars, staleDiff, widePosition, diagnostics }
 
     @MainActor
     static func main() async throws {
@@ -57,6 +57,7 @@ enum Pilot {
         let server = try await FormulaServer()
         let formula = EditorSession(uri: "file:///formula.katex", text: #"\sqrt[3]{x}"#)
         let article = EditorSession(uri: "file:///article.md", text: #"Area $x$"#)
+        let wide = EditorSession(uri: "file:///wide.katex", text: widePositionFixture)
         let registry = server.registry
         do {
             guard let math = registry.resolve(.fileExtension("katex")),
@@ -71,12 +72,16 @@ enum Pilot {
                 }
                 print(#"formula.katex | \sqrt hover after closing article.md | one server, two documents"#)
             }
+            try await math.withBinding(to: wide) { tex in
+                try await verifyWidePosition(wide, tex)
+            }
         } catch {
             try? await server.shutdown()
             throw error
         }
         try await article.close()
         try await formula.close()
+        try await wide.close()
         try await server.shutdown()
     }
 
@@ -99,5 +104,29 @@ enum Pilot {
         guard bars.decorations(in: article) == nil else { throw Failure.staleDiff }
         print("article.md revision \(input.source.revision) | \(fraction.label) at UTF-16 6..<9 | outside math: none")
         print("line 1 modified | late result discarded after rebase")
+    }
+}
+
+extension Pilot {
+    /// Ten short lines, then a valid formula whose `\sqrt` starts at
+    /// line 10, character 200. Positions must reach the server as integers.
+    static let widePositionFixture =
+        String(repeating: "x +\n", count: 10) + String(repeating: "x+", count: 100) + #"\sqrt{2}"#
+
+    @MainActor
+    static func verifyWidePosition(_ wide: EditorSession, _ tex: LanguageBinding) async throws {
+        let offset = 10 * "x +\n".utf16.count + 200
+        guard await tex.hover(at: offset)?.markdown.contains(#"\sqrt"#) == true else {
+            throw Failure.widePosition
+        }
+        // A valid fixture yields an empty report. It stays provisional
+        // because Swift-LSP does not pass the server's version through.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while tex.diagnosticReport == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard let report = tex.diagnosticReport, report.diagnostics.isEmpty,
+              report.source.revision == wide.source.revision else { throw Failure.diagnostics }
+        print(#"wide.katex | \sqrt hover at line 10, character 200 | empty provisional report"#)
     }
 }

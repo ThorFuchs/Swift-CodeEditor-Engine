@@ -46,7 +46,7 @@ The SwiftPM boundary is intentional. Resolving the root alone requires no
 third-party packages. Resolving `Adapters` can fetch dependencies for all
 three products. Importing one product does not imply that every resolved
 target is linked. The native editor and its package-scoped rendering APIs
-stay in Swift-Highlight. Only the external consumers pin the unreleased math server. The two Markdown
+stay in Swift-Highlight. Only the external consumers resolve the math server. The two Markdown
 pilots import the Markdown session and semantics products.
 
 ## One edit through the system
@@ -135,12 +135,63 @@ a command. These two providers start fresh connections without a workspace.
 Connection failure leaves lexical editing available.
 
 CodeEditorLSP uses Swift-LSP's EditorDocumentClient to synchronize text and
-translate ranges. Each edit or close clears the previous feedback. A nil
-`diagnosticSource` means pending or offline. A populated snapshot identifies
-the local source when Swift-LSP delivered diagnostics, including an empty
-report. Swift-LSP checks versions when the server supplies them. A server
-that omits versions cannot prove which revision it analyzed. The host checks
-the active opening again before returning requests to the native editor.
+translate ranges. Each edit or close clears the previous feedback. See
+[diagnostic provenance](#diagnostic-provenance) for what a delivered report
+proves. The host checks the active opening again before returning requests
+to the native editor.
+
+### Diagnostic provenance
+
+`LanguageBinding.diagnosticReport` holds the latest `DiagnosticReport`
+while its `source` is still the session's current source. Nil means
+pending, offline or superseded. An empty report means the server found
+no problems. `diagnostics` and `diagnosticSource` read the same report.
+
+| Server report | Swift-LSP 0.5.1 | Engine result |
+| --- | --- | --- |
+| Version equals the synchronized version | Delivered | Report for the current source, `isVersionConfirmed == false` |
+| Older or newer version | Dropped, even when the bytes are equal | No report |
+| No version | Delivered while the editor still has the synchronized text | Report for the current source, `isVersionConfirmed == false` |
+| Any report for an earlier opening of the URI | Replayed at reopen before this change | Removed from the shared store at open and close |
+
+Swift-LSP restarts document versions at 1 for each didOpen. Its
+`DiagnosticsStore` keeps entries after didClose. A reopened URI with the
+same text therefore inherited the previous opening's report. The binding
+now removes the URI's entry before didOpen and after didClose. The host
+still serializes openings of one URI on a shared connection.
+
+A report without a version cannot prove which bytes the server analyzed.
+The `onDiagnostics` callback does not say whether a version was present,
+so the engine treats every report as provisional:
+
+- Show it as current feedback for `report.source`. Clear it on the next edit.
+- Never derive an edit, fix or rename from a report. Request a fresh,
+  revision-checked result and verify it with `EditorSession` before applying.
+- A host that captured a snapshot earlier must check `session.isCurrent`
+  before it uses any range. An edit followed by undo restores equal bytes
+  but a new revision.
+
+An unversioned publish that is still in flight across a close and reopen
+of identical text can still arrive after the reopen. It lands on equal
+bytes and remains provisional.
+
+The smallest upstream addition that removes this uncertainty is a second
+callback on `EditorDocumentClient` that passes the checked version.
+
+```swift
+public struct DiagnosticDelivery: Sendable {
+    public let diagnostics: [CodeDiagnostic]
+    /// The version the server named, or nil if it omitted one.
+    public let serverVersion: Int?
+    /// The synchronized version whose text the diagnostics were mapped to.
+    public let documentVersion: Int
+}
+public var onDiagnosticDelivery: (DiagnosticDelivery) -> Void
+```
+
+With it the engine sets `isVersionConfirmed` when `serverVersion` is
+present. Existing clients keep using `onDiagnostics`. Until that release
+the engine stays on the conservative policy above.
 
 ## Language service registry
 
@@ -236,20 +287,25 @@ The driver confirmed the completion range, prose exclusion, hover and stale
 comparison rejection described above. These checks cover source editing.
 They do not render a formula or exercise a project's file permissions.
 
+The pilots now require Swift-Math-LSP 0.1.1 and Swift-LSP 0.5.1. With
+Swift 6.4.3 on Linux, FormulaPilot resolved Swift-Math-LSP 0.1.1,
+Swift-LSP 0.5.1, Swift-Highlight 1.14.0, Swift-Diff 0.4.0 and
+Swift-Math-Engine 1.0.1. CI prints the resolved graph before it runs the pilot.
+
 ## How to verify
 
 | Command from the repository root | Evidence |
 | --- | --- |
 | `swift package show-dependencies --format json` | Empty root dependency set |
 | `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
-| `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting |
+| `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting. Diagnostics with current, stale and absent versions across edit, undo and reopen. Integer positions at line 10, character 200. Cancellation of an owned connection, a lost server and a removed provider |
 | `swift test --package-path Examples/BlockPilot` | Navigation, stale writes, fence round trips, real math diagnostics, semantic tokens, completion and hover. Native TextKit on macOS |
 | `BLOCKPILOT_SOURCEKIT_LSP="$(command -v sourcekit-lsp)" swift test --package-path Examples/BlockPilot --filter localSourceKit` | Linux or macOS with SourceKit-LSP on PATH. Report and clear a Swift error |
 | Xcode, BlockPilot-Package scheme, iOS 27 iPhone simulator | UIKit edits, final bytes, block switch, discard and native math feedback |
 | Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session |
 | `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
-| `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider and two virtual documents, with no GUI requirement |
+| `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider (Swift-Math-LSP 0.1.1 on Swift-LSP 0.5.1) and three virtual documents, including hover at line 10, character 200 and an empty provisional report. No GUI requirement |
 | `cd Adapters && xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build` | iOS Simulator compilation only |
 
 The test echo server uses the same clients as the real provider. It deliberately
@@ -259,8 +315,9 @@ The response must be discarded even though string equality would accept it.
 ## Still open
 
 The sample covers hover, completion, definitions at the API boundary, and diff
-decorations. Unversioned diagnostic provenance, fixes, multi-view selection, non-contiguous source
-maps and automatic server discovery are outside this spike. No app repository
+decorations. Confirmed diagnostic versions need the upstream callback described
+under [diagnostic provenance](#diagnostic-provenance). Fixes, multi-view selection,
+non-contiguous source maps and automatic server discovery are outside this spike. No app repository
 is required. Measure large-document edits and IME behavior in a real host before
 choosing a release layout. A release must decide how to distribute the adapters
 by URL without forcing their dependency graph on small clients.
