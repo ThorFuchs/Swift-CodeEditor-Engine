@@ -8,11 +8,10 @@ let package = Package(
     dependencies: [
         .package(name: "Engine", path: "../.."),
         .package(name: "Adapters", path: "../../Adapters"),
-        // The example pins an unreleased server. Library clients never resolve it.
-        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git",
-                 revision: "2d51866202cbac506f5860fcabbe8390113bebfa"),
+        // Only the examples resolve the math server. Library clients never do.
+        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", .upToNextMinor(from: "0.1.1")),
         .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git", from: "1.12.0"),
-        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.1")),
         .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10"))
     ],
     targets: [

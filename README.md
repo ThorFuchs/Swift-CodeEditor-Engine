@@ -77,18 +77,33 @@ With Xcode 27.2 on macOS 27, run the second interactive example.
 swift run --package-path Examples/BlockPilot BlockPilotApp
 ~~~
 
-Type in the active paragraph. Press Down on its last line or Up on its first
-line to enter the adjacent block. In this example Escape and Command-Return
-apply the draft and leave the row. The explicit Apply sample above uses
-Escape to discard. Both samples keep the document in memory.
+The opening KaTeX block has a missing closing brace. Hover over `\sqrt`,
+type `\fr` to try completion and finish the expression with `}`. Watch the
+diagnostic count disappear. Only the body is editable in this mode. Press
+Down on the last line to enter the paragraph and again to reach Swift.
+Escape and Command-Return apply the draft and leave the row. The explicit
+Apply sample above uses Escape to discard. Both samples live in memory.
 
-[BlockPilot](Examples/BlockPilot) connects the upstream Markdown block view
-to MarkdownSession through its editing backend. Only this consumer pins
-the unreleased Swift Highlight embedding modifiers. Run
+The [block editor](Examples/BlockPilot) uses Swift Highlight for recognized
+code fences and the in-process math server for KaTeX. To also start Xcode's
+local SourceKit-LSP when editing a Swift fence, opt in on macOS.
+
+~~~sh
+swift run --package-path Examples/BlockPilot BlockPilotApp --sourcekit-lsp
+~~~
+
+Try removing `365.25` from the Swift example and then restoring it. The
+server sees a virtual snippet without a project. Swift on iOS and other
+recognized languages use lexical highlighting. See the [fence rules](Docs/Architecture.md#language-services-in-fenced-blocks)
+for fallback behavior and connection lifetime.
+
 ~~~sh
 swift test --package-path Examples/BlockPilot
+BLOCKPILOT_SOURCEKIT_LSP="$(command -v sourcekit-lsp)" swift test --package-path Examples/BlockPilot --filter localSourceKit
 ~~~
-for the navigation checks and the hosted AppKit test on macOS.
+
+The first command includes math and navigation tests, plus native tests on
+macOS. The second requires a toolchain with `sourcekit-lsp` on PATH.
 
 ## Try the formula editor
 
@@ -98,9 +113,23 @@ For the interactive sample on macOS 27 with Xcode 27.2, run
 swift run --package-path Examples/FormulaPilot FormulaPilot --editor
 ```
 
-Hover over `\sqrt` or type `\fr`. Edit the expression and choose **Use current
+Hover over `\sqrt` or type `\fr`. The footer shows the caret line and column, and **Select \frac** reveals a range through the selection binding. Edit the expression and choose **Use current
 text as base** to clear the change bars. The window is an in-memory example.
 Closing it discards the text.
+
+## Share language services between editors
+
+The [language service registry](Docs/Architecture.md#language-service-registry)
+in CodeEditorLSP selects host-provided servers for standalone documents and
+embedded fences independently. The same Typst profile recognizes a
+`.typ` file and a `typst` or `typ` fence. The samples include Typst syntax.
+A host can supply an initialized Typst session to enable language features.
+No Typst compiler or application dependency is added here.
+
+FormulaPilot shares one real math connection across two documents. After
+closing the Markdown document it queries the remaining KaTeX document.
+BlockPilot creates a fresh server for each visible math opening and can
+accept a custom registry through `BlockPage(document:registry:)`.
 
 ## Choose a product
 
@@ -108,7 +137,7 @@ Closing it discards the text.
 | --- | --- | --- |
 | Root | `CodeEditorSession` | Source snapshots, literal fragments, startup reconciliation, request validity and comparison bases |
 | `Adapters` | `CodeEditorUI` | SwiftUI binding to the existing TextKit 2 editor on macOS and iOS 27 |
-| `Adapters` | `CodeEditorLSP` | One document on a host-supplied Swift-LSP connection |
+| `Adapters` | `CodeEditorLSP` | Resolve languages, manage individual document bindings and borrow or own Swift-LSP connections |
 | `Adapters` | `CodeEditorDiff` | Change bars computed against an explicit base |
 
 Use the root product by URL or local path. For this spike the nested adapters

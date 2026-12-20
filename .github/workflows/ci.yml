@@ -2,8 +2,8 @@ name: Swift
 on:
   push:
     branches: [main]
+  # Stacked pull requests target another pull request's branch.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,6 +37,7 @@ jobs:
         working-directory: Examples/FormulaPilot
         run: |
           swift build --product FormulaPilot
+          swift package show-dependencies
           .build/debug/FormulaPilot
   markdown:
     runs-on: ubuntu-24.04
@@ -52,8 +53,11 @@ jobs:
           swift test
           swift build --product MarkdownPilot
           .build/debug/MarkdownPilot
-      - name: Check continuous caret and write through SessionEditorBackend
-        run: swift test --package-path Examples/BlockPilot
+      - name: Verify fenced code with the toolchain language server
+        run: |
+          set -eu
+          sourcekit=$(command -v sourcekit-lsp)
+          BLOCKPILOT_SOURCEKIT_LSP="$sourcekit" swift test --package-path Examples/BlockPilot
   apple:
     runs-on: xcode-27
     timeout-minutes: 35

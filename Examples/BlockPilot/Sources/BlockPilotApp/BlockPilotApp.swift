@@ -23,7 +23,7 @@ private struct SampleDocument: View {
     var body: some View {
         VStack(spacing: 0) {
             if let document {
-                BlockPage(document: document)
+                BlockPage(document: document, enableSourceKit: CommandLine.arguments.contains("--sourcekit-lsp"))
                 Divider()
                 HStack {
                     if document.model.lastError != nil {
@@ -52,13 +52,18 @@ private struct SampleDocument: View {
                 let page = try await BlockDocument(source: """
                 # A field guide to orbits
 
-                **Earth** orbits the Sun in about 365 days.
+                ~~~katex
+                T = 2\\pi \\sqrt{\\frac{a^3}{GM}
+                ~~~
 
-                🌙 The Moon orbits Earth in about 27 days.
+                Add the missing closing brace. Hover over the square root or type a backslash for completions.
 
-                Try editing this paragraph, then move back up.
+                ~~~swift
+                let daysPerYear = 365.25
+                let hoursPerYear = daysPerYear * 24
+                ~~~
 
-                > The example keeps your changes in memory.
+                > Changes stay in memory.
                 """)
                 if page.model.rows.count > 1 { await page.model.activate(page.model.rows[1].id) }
                 document = page
