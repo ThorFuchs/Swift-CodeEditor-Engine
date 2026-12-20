@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if LSP
 @testable import CodeEditorLSP
 import CodeEditorSession
 import Foundation
@@ -245,3 +246,4 @@ struct ProvenanceTests {
         try await next.close()
     }
 }
+#endif

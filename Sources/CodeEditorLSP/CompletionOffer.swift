@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if LSP
 import CodeEditorSession
 import Foundation
 import SwiftHighlight
@@ -31,3 +32,4 @@ public struct CompletionOffer: Sendable {
         return edit
     }
 }
+#endif

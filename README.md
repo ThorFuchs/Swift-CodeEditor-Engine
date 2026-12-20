@@ -4,8 +4,8 @@ An architecture spike for sharing a source editing session across native Swift
 editors. A session gives asynchronous language requests and change bars a
 common notion of **which document is open and which edit is current**.
 
-The root library uses Swift 6.4 and Foundation. It has no package dependencies.
-The optional adapters use [Swift-Highlight](https://github.com/ThorFuchs/Swift-Highlight),
+`CodeEditorSession` uses Swift 6.4 and Foundation. It has no package
+dependencies. Three opt-in package traits add the adapters, which use [Swift-Highlight](https://github.com/ThorFuchs/Swift-Highlight),
 [Swift-LSP](https://github.com/ThorFuchs/Swift-LSP) and
 [Swift-Diff](https://github.com/ThorFuchs/Swift-Diff).
 
@@ -15,7 +15,7 @@ Run from the checkout root.
 
 ```sh
 swift test
-swift test --package-path Adapters
+swift test --traits UI,LSP,Diff
 swift run --package-path Examples/FormulaPilot FormulaPilot
 ```
 
@@ -121,17 +121,44 @@ accept a custom registry through `BlockPage(document:registry:)`.
 
 ## Choose a product
 
-| SwiftPM package | Product | Used for |
-| --- | --- | --- |
-| Root | `CodeEditorSession` | Source snapshots, literal fragments, startup reconciliation, request validity and comparison bases |
-| `Adapters` | `CodeEditorUI` | SwiftUI binding to the existing TextKit 2 editor on macOS and iOS 27 |
-| `Adapters` | `CodeEditorLSP` | Resolve languages, manage individual document bindings and borrow or own Swift-LSP connections |
-| `Adapters` | `CodeEditorDiff` | Change bars computed against an explicit base |
+One package URL serves every product. Enable a trait for each adapter you use.
 
-Use the root product by URL or local path. For this spike the nested adapters
-are local path dependencies of a checkout. See the [external client manifest](Examples/FormulaPilot/Package.swift).
-They are not separate URL-addressable releases. Clients rendering static
-snippets can continue to import SwiftHighlight directly.
+| Product | Trait | Used for |
+| --- | --- | --- |
+| `CodeEditorSession` | none | Source snapshots, literal fragments, startup reconciliation, request validity and comparison bases |
+| `CodeEditorUI` | `UI` | SwiftUI binding to the existing TextKit 2 editor on macOS and iOS 27 |
+| `CodeEditorLSP` | `LSP` | Resolve languages, manage individual document bindings and borrow or own Swift-LSP connections |
+| `CodeEditorDiff` | `Diff` | Change bars computed against an explicit base |
+
+```swift
+// swift-tools-version: 6.4
+import PackageDescription
+
+let package = Package(
+    name: "MyEditor",
+    platforms: [.macOS("27.0"), .iOS("27.0")],
+    dependencies: [
+        // Pin a revision until a release is tagged.
+        .package(url: "https://github.com/ThorFuchs/Swift-CodeEditor-Engine.git",
+                 revision: "<commit>", traits: ["UI", "LSP"])
+    ],
+    targets: [
+        .target(name: "MyEditor", dependencies: [
+            .product(name: "CodeEditorSession", package: "Swift-CodeEditor-Engine"),
+            .product(name: "CodeEditorUI", package: "Swift-CodeEditor-Engine"),
+            .product(name: "CodeEditorLSP", package: "Swift-CodeEditor-Engine")
+        ])
+    ]
+)
+```
+
+Without traits a client resolves no other package. A product whose trait is
+off still imports, but its types are marked unavailable with the name of the
+missing trait. If several packages in one application use the engine, list
+the union of their traits in the application's own dependency. SwiftPM 6.4
+otherwise fails to resolve the graph. See
+[distribution](Docs/Architecture.md#distribution) for the qualification.
+Clients rendering static snippets can continue to import SwiftHighlight directly.
 
 ## Own the session in the host
 

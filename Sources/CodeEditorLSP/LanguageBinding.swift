@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if LSP
 import CodeEditorSession
 import LanguageServerProtocol
 import Observation
@@ -172,3 +173,4 @@ public struct DiagnosticReport: Sendable {
     /// `source`. Requires an upstream callback that carries the version.
     public let isVersionConfirmed: Bool
 }
+#endif
