@@ -17,10 +17,13 @@ trap 'rm -rf "$work"' EXIT
 
 if [[ -d "$engine" ]]; then
     engine=$(cd "$engine" && pwd)
+    package=Engine
     dependency() { echo ".package(name: \"Engine\", path: \"$engine\"$1)"; }
 else
     : "${revision:?a URL needs a revision}"
-    dependency() { echo ".package(name: \"Engine\", url: \"$engine\", revision: \"$revision\"$1)"; }
+    # A URL dependency is named by the last path component of its URL.
+    package=$(basename "$engine" .git)
+    dependency() { echo ".package(url: \"$engine\", revision: \"$revision\"$1)"; }
 fi
 
 # client NAME TRAITS PRODUCTS SOURCE
@@ -42,7 +45,7 @@ MANIFEST
     printf '%s\n' "$source" > "$work/$name/Sources/$name/main.swift"
 }
 
-product() { echo ".product(name: \"$1\", package: \"Engine\")"; }
+product() { echo ".product(name: \"$1\", package: \"$package\")"; }
 
 core='import CodeEditorSession
 let session = await EditorSession(uri: "file:///a.swift", text: "let a = 1")

@@ -73,7 +73,7 @@ same guards. Run `swift test --traits UI,LSP,Diff` for the full suite.
 `Scripts/qualify-consumers.sh <URL> <revision>` creates clean external
 clients and reports, for each, what resolved and which engine modules were
 linked. CI runs it against the pull request's head commit by URL. With
-Swift 6.4.3 on Linux the result was:
+Swift 6.4.3 on Linux, by URL at commit 32ecb47, the result was:
 
 | Client | Traits | Resolved repositories | Engine modules linked |
 | --- | --- | --- | --- |
@@ -86,8 +86,8 @@ Swift 6.4.3 on Linux the result was:
 
 The Shared graph contains two library packages. One enables `Diff`, the
 other `LSP`, and both pass the same `EditorSession` type. SwiftPM 6.4.3
-resolves trait-gated dependencies from only one requester in this graph
-and fails with "exhausted attempts to resolve the dependencies graph". It
+resolves trait-gated dependencies from only one requester in this graph,
+by URL and by path, and fails with "exhausted attempts to resolve the dependencies graph". It
 succeeds when the application lists the engine with the union of traits.
 The script uses that workaround and the README documents it.
 
