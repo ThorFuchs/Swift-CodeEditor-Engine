@@ -52,9 +52,11 @@ jobs:
           swift test
           swift build --product MarkdownPilot
           .build/debug/MarkdownPilot
+      - name: Check continuous caret and write through SessionEditorBackend
+        run: swift test --package-path Examples/BlockPilot
   apple:
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -62,6 +64,27 @@ jobs:
         with:
           persist-credentials: false
       - run: swift --version
+      - name: Exercise marked text and native block navigation on macOS
+        run: swift test --package-path Examples/BlockPilot
+      - name: Exercise embedded Markdown editing on an iOS 27 iPhone
+        if: ${{ !cancelled() }}
+        working-directory: Examples/BlockPilot
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              if "SimRuntime.iOS-27-" not in runtime:
+                  continue
+              for device in devices[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No iOS 27 iPhone simulator")
+          ')
+          xcodebuild test -scheme BlockPilot -destination "platform=iOS Simulator,id=$udid" \
+            -parallel-testing-enabled NO -only-testing:BlockPilotTests
       - name: Edit a rendered Markdown block with TextKit 2
         working-directory: Examples/MarkdownPilot
         run: |

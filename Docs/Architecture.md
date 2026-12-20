@@ -84,6 +84,35 @@ current anchor before projecting a local UTF-16 range into original bytes.
 The host submits that range against its captured base revision. This last
 check closes the gap between local validation and the asynchronous write.
 
+### Continuous block navigation
+
+[BlockPilot](../Examples/BlockPilot) exercises a newer integration point than
+the separate compatibility test above. The pilot pins
+[MarkdownSessionEditing](https://github.com/ThorFuchs/Swift-Markdown-Engine/tree/671f241bb9b55734bd257dc41cc329e879bd61ac)
+and [SwiftHighlightEditor](https://github.com/ThorFuchs/Swift-Highlight/tree/1cade4c1a9df4d5e6f15b4c175021f97583a121e)
+in its own SwiftPM manifest. The other packages keep their original dependencies.
+
+| Owner | Responsibility |
+| --- | --- |
+| MarkdownBlockEditorModel | Focus, continuous caret policy, active draft and ordered commits |
+| SessionEditorBackend | Translate prepared ranges and line endings, submit a revision-checked edit to MarkdownSession |
+| BlockOpening | Bind one editor to one row and caret generation. Ignore late writes, including a return to the same block |
+| SwiftHighlightEditor | TextKit layout, marked text, one-shot focus and macOS boundary events |
+
+The active row fits its contents. A new caret request carries the destination
+column in UTF-16. The pilot uses the navigator's line clamp and backs up to a
+complete character if the column falls inside a grapheme. The host forwards
+a boundary once. It does not submit another source edit after navigation.
+
+The AppKit test invokes the native text input and movement methods. The iOS
+test hosts the same SwiftUI page in a UIWindow, composes text through UIKit
+and asks the model to change blocks. The pinned UIKit editor has no hardware
+boundary callback. Both tests inspect the bytes owned by MarkdownSession.
+They simulate marked text. A human using a system keyboard, candidate panel,
+dictation or VoiceOver is a separate test. The editing backend inherits the
+model's Swift String comparison for dirty drafts, so normalization-only
+changes are outside this pilot's byte-preservation guarantee.
+
 ## Invariants
 
 - The opening ID changes even when a URI is reused. Every reported edit
@@ -125,6 +154,8 @@ They do not render a formula or exercise a project's file permissions.
 | `swift package show-dependencies --format json` | Empty root dependency set |
 | `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
 | `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting |
+| `swift test --package-path Examples/BlockPilot` | Reopening an identical row, Unicode caret placement, stale commits and, on macOS, native composition and movement |
+| Xcode, BlockPilot scheme, iOS 27 iPhone simulator | UIKit edit in the actual Markdown view, final bytes, block switch and discard |
 | Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session |
 | `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
