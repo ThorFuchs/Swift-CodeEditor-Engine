@@ -66,7 +66,7 @@ public final class LanguageBinding {
     }
 
     @MainActor @Observable
-    private final class Feedback {
+    fileprivate final class Feedback {
         var highlights: [SemanticHighlight] = []
         var diagnostics: [CodeDiagnostic] = []
         var diagnosticSource: SourceSnapshot?

@@ -122,7 +122,54 @@ struct FenceTests {
         print("Math LSP | body-only URI, semantic tokens, diagnostics, hover, completion and clean revision")
     }
 
+    @Test func reappearingRowKeepsDraftAndReplacesBinding() async throws {
+        let (page, opening) = try await open("~~~math\n\\sqrt{x}\n~~~")
+        try #require(opening.fence?.language == "katex")
+        let service = FenceService(opening: opening)
+        let first = Task { await service.run() }
+        defer { first.cancel() }
+        try await waitForFence { service.binding != nil }
+        let previous = try #require(service.binding)
+        let draft = #"\frac{a}{"#
+        try opening.editor.replace(with: draft)
+        opening.text = draft
+        // A lazy row can reappear while its previous task is shutting down.
+        first.cancel()
+        let second = Task { await service.run() }
+        defer { second.cancel() }
+        try await waitForFence { service.binding !== previous && !service.diagnostics.isEmpty }
+        await first.value
+        #expect(previous.diagnosticSource == nil)
+        #expect(await previous.hover(at: 2) == nil)
+        #expect(service.binding?.diagnosticSource?.revision == 1)
+        #expect(opening.text == draft)
+        #expect(page.model.draft == "~~~math\n" + draft + "\n~~~")
+        let snapshot = try #require(await page.session.snapshot)
+        #expect(snapshot.revision.number == 1)
+        second.cancel()
+        await second.value
+        #expect(service.binding == nil)
+        #expect(opening.editor.serviceState == .offline)
+    }
+
     #if os(macOS) || os(Linux)
+    @Test func unavailableExecutableLeavesSwiftEditable() async throws {
+        let (page, opening) = try await open("~~~swift\nlet a = 1\n~~~")
+        let service = FenceService(opening: opening, sourceKit: .sourceKit(
+            executable: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+            arguments: []
+        ))
+        await service.run()
+        #expect(service.status == "Language service unavailable")
+        #expect(service.binding == nil)
+        #expect(opening.editor.serviceState == .offline)
+        try opening.editor.replace(with: "let a = 2")
+        opening.text = "let a = 2"
+        await page.model.commit()
+        let snapshot = try #require(await page.session.snapshot)
+        #expect(snapshot.source.bytes == Array("~~~swift\nlet a = 2\n~~~".utf8))
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["BLOCKPILOT_SOURCEKIT_LSP"] != nil))
     func localSourceKitReportsAndClearsASwiftError() async throws {
         let binary = try #require(ProcessInfo.processInfo.environment["BLOCKPILOT_SOURCEKIT_LSP"])

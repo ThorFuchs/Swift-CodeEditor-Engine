@@ -109,14 +109,16 @@ final class FenceService {
             if opening.isCurrent {
                 binding = next
                 status = language == "swift" ? "SourceKit-LSP" : "Math LSP"
-                let alive = AsyncStream<Void>.makeStream()
-                for await _ in alive.stream {}
-                alive.continuation.finish()
+                // This stream ends both on view cancellation and when the
+                // transport closes unexpectedly. Drop stale feedback in both cases.
+                for await _ in await client.notifications() {}
+                if !Task.isCancelled { status = "Language service unavailable" }
             }
         } catch {
             if !Task.isCancelled { status = "Language service unavailable" }
         }
         binding = nil
+        if Task.isCancelled { status = "Syntax" }
         // Complete teardown outside the cancelled view task. A subsequent
         // appearance must not race didClose on this editor.
         await Task { @MainActor in
