@@ -33,8 +33,9 @@ private final class SharedSource {
     var replacement: CodeTextReplacement?
 
     init(_ text: String, views count: Int) {
+        let session = EditorSession(uri: "file:///shared.swift", text: text)
         self.text = text
-        session = EditorSession(uri: "file:///shared.swift", text: text)
+        self.session = session
         selections = Array(repeating: nil, count: count)
         views = (0..<count).map { _ in session.makeView() }
     }
