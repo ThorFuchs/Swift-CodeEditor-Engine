@@ -20,25 +20,44 @@ jobs:
         with:
           persist-credentials: false
       - run: swift --version
-      - run: swift package show-dependencies --format json
+      - name: The default graph has no package dependencies
+        run: swift package show-dependencies | tee /dev/stderr | grep -qx 'No external dependencies found'
       - run: swift test
       - run: swift build -c release
   adapters:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 35
     container: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: swift package --package-path Adapters show-dependencies --format json
-      - run: swift test --package-path Adapters
+      - run: swift package show-dependencies --traits UI,LSP,Diff
+      - run: swift test --traits UI,LSP,Diff
+      - name: Build each trait alone
+        run: |
+          for trait in UI LSP Diff; do swift build --traits "$trait" --build-tests; done
       - name: Build and verify the external formula client
         working-directory: Examples/FormulaPilot
         run: |
           swift build --product FormulaPilot
           swift package show-dependencies
           .build/debug/FormulaPilot
+      - name: Run the standalone acceptance path and the measurements
+        working-directory: Examples/StandalonePilot
+        run: |
+          swift build --product StandalonePilot
+          swift package show-dependencies
+          .build/debug/StandalonePilot
+          swift build -c release --product StandalonePilot
+          .build/release/StandalonePilot --measure 20000 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Qualify clean external clients of this commit by URL
+        env:
+          DEBIAN_FRONTEND: noninteractive
+          ENGINE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          command -v python3 || (apt-get update -q && apt-get install -yq python3)
+          Scripts/qualify-consumers.sh "https://github.com/${{ github.repository }}.git" "$ENGINE_REVISION" | tee -a "$GITHUB_STEP_SUMMARY"
   markdown:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -60,7 +79,7 @@ jobs:
           BLOCKPILOT_SOURCEKIT_LSP="$sourcekit" swift test --package-path Examples/BlockPilot
   apple:
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -76,15 +95,20 @@ jobs:
           swift test
           .build/debug/MarkdownPilot
       - run: swift test
-      - run: swift test --package-path Adapters
+      - run: swift test --traits UI,LSP,Diff
       - name: Build and verify the external formula client
         working-directory: Examples/FormulaPilot
         run: |
           swift build --product FormulaPilot
           .build/debug/FormulaPilot
-      - name: Compile the native view for iOS Simulator
-        working-directory: Adapters
-        run: xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build
+      - name: Run the standalone acceptance path on macOS
+        working-directory: Examples/StandalonePilot
+        run: |
+          swift build --product StandalonePilot
+          .build/debug/StandalonePilot
+      - name: Compile the native view for iOS Simulator with the UI trait
+        working-directory: Examples/BlockPilot
+        run: xcodebuild -scheme BlockPilot -destination 'generic/platform=iOS Simulator' build
       - name: Exercise embedded Markdown editing on an iOS 27 iPhone
         if: ${{ !cancelled() }}
         working-directory: Examples/BlockPilot

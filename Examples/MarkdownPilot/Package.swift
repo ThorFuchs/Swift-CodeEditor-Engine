@@ -7,14 +7,14 @@ var views: [Target.Dependency] = []
 var nativeTests: [Target.Dependency] = []
 #if os(macOS)
 views = [
-    .product(name: "CodeEditorUI", package: "Adapters"),
+    .product(name: "CodeEditorUI", package: "Engine"),
     .product(name: "SwiftUIMD", package: "Swift-Markdown-Engine"),
     .product(name: "SwiftHighlightSwiftUI", package: "Swift-Highlight")
 ]
 nativeTests = [
     .product(name: "SwiftHighlightEditor", package: "Swift-Highlight"),
     .product(name: "SwiftUIMDEditor", package: "Swift-Markdown-Engine"),
-    .product(name: "CodeEditorUI", package: "Adapters")
+    .product(name: "CodeEditorUI", package: "Engine")
 ]
 #endif
 
@@ -22,8 +22,7 @@ let package = Package(
     name: "MarkdownPilot",
     platforms: [.macOS(.v15), .iOS(.v18)],
     dependencies: [
-        .package(name: "Engine", path: "../.."),
-        .package(name: "Adapters", path: "../../Adapters"),
+        .package(name: "Engine", path: "../..", traits: ["UI", "LSP"]),
         // Keep prerelease dependencies in this external consumer.
         .package(url: "https://github.com/ThorFuchs/Swift-Markdown-Engine.git",
                  revision: "2f6914e29a1231b3384c0a7ed66d0eeef63e67d9", traits: []),
@@ -35,7 +34,7 @@ let package = Package(
     targets: [
         .executableTarget(name: "MarkdownPilot", dependencies: [
             .product(name: "CodeEditorSession", package: "Engine"),
-            .product(name: "CodeEditorLSP", package: "Adapters"),
+            .product(name: "CodeEditorLSP", package: "Engine"),
             .product(name: "MarkdownSemantics", package: "Swift-Markdown-Engine"),
             .product(name: "MarkdownSession", package: "Swift-Markdown-Engine"),
             .product(name: "SwiftMathLSP", package: "Swift-Math-LSP"),

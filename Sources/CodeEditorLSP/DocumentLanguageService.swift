@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if LSP
 import CodeEditorSession
 import Observation
 
@@ -52,3 +53,4 @@ public final class DocumentLanguageService {
         } onCancel: { task.cancel() }
     }
 }
+#endif

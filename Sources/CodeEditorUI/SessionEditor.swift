@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#if os(macOS) || os(iOS)
+#if UI && (os(macOS) || os(iOS))
 import CodeEditorSession
 import SwiftHighlightEditor
 import SwiftUI

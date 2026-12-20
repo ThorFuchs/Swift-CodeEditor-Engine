@@ -42,12 +42,54 @@ flowchart TD
     D --> F["SwiftDiff and SwiftDiffHighlight"]
 ```
 
-The SwiftPM boundary is intentional. Resolving the root alone requires no
-third-party packages. Resolving `Adapters` can fetch dependencies for all
-three products. Importing one product does not imply that every resolved
+The trait boundary is intentional. Resolving the package without traits
+requires no third-party packages. Each trait adds only the dependencies of
+its adapter. Importing one product does not imply that every resolved
 target is linked. The native editor and its package-scoped rendering APIs
 stay in Swift-Highlight. Only the external consumers resolve the math server. The two Markdown
 pilots import the Markdown session and semantics products.
+
+## Distribution
+
+Until December 2026 the adapters lived in a nested `Adapters` package that
+depended on its parent by path. SwiftPM cannot address a nested package by
+URL, so an application needed a sibling checkout. The adapters are now
+targets of the root package behind the traits `UI`, `LSP` and `Diff`.
+No trait is enabled by default. Product names, module names and public
+APIs are unchanged.
+
+| Option | Core-only client | Adapter client by URL | Cost |
+| --- | --- | --- | --- |
+| Nested `Adapters` package | No extra packages | Impossible without a local checkout | Two manifests and path overrides |
+| One package, trait per adapter (chosen) | No extra packages, verified | One URL, select products and traits | Trait guards in sources and tests. Unions must be stated by the application |
+| A separate adapter repository | No extra packages | Works | Out of scope: a new repository and release process |
+
+Every adapter source file is wrapped in `#if <trait>`. With the trait off
+the module still exists and declares the main public types as unavailable,
+so `LanguageBinding` reports "Enable the "LSP" trait of
+Swift-CodeEditor-Engine" instead of "cannot find type". Test files carry the
+same guards. Run `swift test --traits UI,LSP,Diff` for the full suite.
+
+`Scripts/qualify-consumers.sh <URL> <revision>` creates clean external
+clients and reports, for each, what resolved and which engine modules were
+linked. CI runs it against the pull request's head commit by URL. With
+Swift 6.4.3 on Linux, by URL at commit 32ecb47, the result was:
+
+| Client | Traits | Resolved repositories | Engine modules linked |
+| --- | --- | --- | --- |
+| Core | none | none | CodeEditorSession |
+| UI | `UI` | swift-highlight, swift-json | CodeEditorSession, CodeEditorUI (empty on Linux) |
+| Diff | `Diff` | swift-diff, swift-highlight, swift-json | CodeEditorDiff, CodeEditorSession |
+| LSP | `LSP` | swift-highlight, swift-json, swift-lsp, swift-tools-protocols | CodeEditorLSP, CodeEditorSession |
+| All | `UI`, `LSP`, `Diff` | all of the above | all four |
+| Shared | `Diff` and `LSP` from two library packages | as All without UI | CodeEditorDiff, CodeEditorLSP, CodeEditorSession |
+
+The Shared graph contains two library packages. One enables `Diff`, the
+other `LSP`, and both pass the same `EditorSession` type. SwiftPM 6.4.3
+resolves trait-gated dependencies from only one requester in this graph,
+by URL and by path, and fails with "exhausted attempts to resolve the dependencies graph". It
+succeeds when the application lists the engine with the union of traits.
+The script uses that workaround and the README documents it.
 
 ## One edit through the system
 
@@ -312,9 +354,8 @@ Swift-Math-Engine 1.0.1. CI prints the resolved graph before it runs the pilot.
 
 | Command from the repository root | Evidence |
 | --- | --- |
-| `swift package show-dependencies --format json` | Empty root dependency set |
 | `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
-| `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting. Diagnostics with current, stale and absent versions across edit, undo and reopen. Integer positions at line 10, character 200. Cancellation of an owned connection, a lost server and a removed provider |
+| `swift test --traits UI,LSP,Diff` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting. Diagnostics with current, stale and absent versions across edit, undo and reopen. Integer positions at line 10, character 200. Cancellation of an owned connection, a lost server and a removed provider |
 | `swift test --package-path Examples/BlockPilot` | Navigation, stale writes, fence round trips, real math diagnostics, semantic tokens, completion and hover. Native TextKit on macOS |
 | `BLOCKPILOT_SOURCEKIT_LSP="$(command -v sourcekit-lsp)" swift test --package-path Examples/BlockPilot --filter localSourceKit` | Linux or macOS with SourceKit-LSP on PATH. Report and clear a Swift error |
 | Xcode, BlockPilot-Package scheme, iOS 27 iPhone simulator | UIKit edits, final bytes, block switch, discard and native math feedback |
@@ -322,11 +363,16 @@ Swift-Math-Engine 1.0.1. CI prints the resolved graph before it runs the pilot.
 | `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
 | `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider (Swift-Math-LSP 0.1.1 on Swift-LSP 0.5.1) and three virtual documents, including hover at line 10, character 200 and an empty provisional report. No GUI requirement |
-| `cd Adapters && xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build` | iOS Simulator compilation only |
+| `cd Examples/BlockPilot && xcodebuild -scheme BlockPilot -destination 'generic/platform=iOS Simulator' build` | iOS Simulator compilation of CodeEditorUI with the `UI` trait |
+| `swift package show-dependencies` | No external dependencies without traits |
+| `Scripts/qualify-consumers.sh <URL> <revision>` | Five clean external clients and one shared graph, resolved repositories and linked modules |
 
 The test echo server uses the same clients as the real provider. It deliberately
 holds a hover while the host changes the text and restores its previous bytes.
 The response must be discarded even though string equality would accept it.
+
+The end-to-end evidence for standalone documents and embedded blocks,
+timings and accessibility checks are collected in [Qualification](Qualification.md).
 
 ## Still open
 
@@ -334,6 +380,6 @@ The sample covers hover, completion, definitions at the API boundary, and diff
 decorations. Confirmed diagnostic versions need the upstream callback described
 under [diagnostic provenance](#diagnostic-provenance). Fixes, multiple views of one session,
 non-contiguous source maps and automatic server discovery are outside this spike. No app repository
-is required. Measure large-document edits and IME behavior in a real host before
-choosing a release layout. A release must decide how to distribute the adapters
-by URL without forcing their dependency graph on small clients.
+is required. TextKit layout of large documents, live input methods and
+VoiceOver still need a real host. See [Qualification](Qualification.md). A release must decide on a tag and version policy. The
+traits already keep the adapters' dependency graph away from small clients.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if Diff
 import CodeEditorSession
 import SwiftDiff
 import SwiftDiffHighlight
@@ -25,3 +26,4 @@ public struct ChangeBars: Sendable {
         return result
     }
 }
+#endif
