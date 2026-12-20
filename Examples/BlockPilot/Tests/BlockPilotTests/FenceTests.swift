@@ -9,14 +9,23 @@ import SwiftUIMDEditorCore
 import Testing
 @testable import BlockPilot
 
+/// Waits for a real language server. The first math server of a test run
+/// pays a one-time start that took 8 s on the iOS 27 Simulator in CI and
+/// more than 12 s when the runner was busier; macOS needs under 3 s. The
+/// limit covers that start, and each wait prints how long it took.
 @MainActor
-func waitForFence(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(12)
+@discardableResult
+func waitForFence(_ condition: () -> Bool, _ label: String = #function) async throws -> Duration {
+    let start = ContinuousClock.now
+    let deadline = start + .seconds(30)
     while !condition() {
         struct TimedOut: Error {}
         guard ContinuousClock.now < deadline else { throw TimedOut() }
         try await Task.sleep(for: .milliseconds(20))
     }
+    let elapsed = ContinuousClock.now - start
+    if elapsed > .seconds(2) { print("Wait | \(label) | \(elapsed)") }
+    return elapsed
 }
 
 @MainActor
