@@ -60,3 +60,6 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Libraries and pilots resolve fresh; CI prints the graph.
+Package.resolved

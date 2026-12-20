@@ -26,6 +26,18 @@ separate KaTeX file, change bars and rejection of an old diff after a rebase.
 It exits with a failure if a check fails. No server installation or accounts
 are required.
 
+## Try a standalone document
+
+```sh
+swift run --package-path Examples/StandalonePilot StandalonePilot
+```
+
+A host outside the package opens a temporary file, edits while the language
+service starts, completes, hovers, undoes, changes the diff base, saves,
+reopens the same URI and finally works without a server. Each check prints
+one line. Add `--measure 20000` to a release build for timings on a
+generated file. See [the qualification note](Docs/Qualification.md).
+
 ## Try a Markdown block
 
 ```sh
