@@ -26,6 +26,8 @@ private final class EditCounter: DocumentService {
 private final class SharedSource {
     var text: String
     var writes = 0
+    /// Every value the views wrote, to show what an extra write held.
+    var history: [String] = []
     let session: EditorSession
     var selections: [TextSelection?]
     let views: [EditorView]
@@ -46,7 +48,11 @@ private struct DocumentViews: View {
     @Bindable var document: SharedSource
 
     var body: some View {
-        let text = Binding(get: { document.text }, set: { document.text = $0; document.writes += 1 })
+        let text = Binding(get: { document.text }, set: {
+            document.text = $0
+            document.writes += 1
+            document.history.append($0)
+        })
         HStack(spacing: 0) {
             ForEach(document.views.indices, id: \.self) { index in
                 SessionEditor(text: text, selection: $document.selections[index], language: "swift",
@@ -126,7 +132,7 @@ struct MultiViewTests {
         let undo = try #require(left.undoManager)
         undo.removeAllActions()
         left.insertText("value", replacementRange: NSRange(location: 10, length: 3))
-        #expect(session.source.revision == 1 && service.edits == 1 && document.writes == 1)
+        #expect(session.source.revision == 1 && service.edits == 1 && document.writes == 1, "\(document.history)")
         let edited = "let key = value\n"
         #expect(document.text == edited && session.source.text == edited)
 
@@ -136,7 +142,7 @@ struct MultiViewTests {
         let leftRequest = try #require(document.views[0].begin(.completion, at: 15))
         try await settle(view) { right.string == edited }
         try await idle(view)
-        #expect(session.source.revision == 1 && service.edits == 1 && document.writes == 1)
+        #expect(session.source.revision == 1 && service.edits == 1 && document.writes == 1, "\(document.history)")
         #expect(session.accepts(leftRequest))
 
         // A cursor move in the right view leaves the left request alone.
@@ -158,14 +164,14 @@ struct MultiViewTests {
         undo.redo()
         try await settle(view) { right.string == edited }
         try await idle(view)
-        #expect(session.source.revision == 3 && service.edits == 3 && document.writes == 3)
+        #expect(session.source.revision == 3 && service.edits == 3 && document.writes == 3, "\(document.history)")
 
         // An edit in the right view is equally one revision.
         #expect(window.makeFirstResponder(right))
         right.insertText("// ", replacementRange: NSRange(location: 0, length: 0))
         try await settle(view) { left.string == "// " + edited }
         try await idle(view)
-        #expect(session.source.revision == 4 && service.edits == 4 && document.writes == 4)
+        #expect(session.source.revision == 4 && service.edits == 4 && document.writes == 4, "\(document.history)")
         #expect(session.source.text == document.text)
 
         // Detaching the inactive left view keeps the right view's request.
@@ -215,7 +221,7 @@ struct MultiViewTests {
                                                    expecting: accepted.expectedText, actionName: "Completion")
         try await settle(view) { document.text == "print(x)!\n" }
         try await idle(view)
-        #expect(session.source.revision == 1 && service.edits == 1 && document.writes == 1)
+        #expect(session.source.revision == 1 && service.edits == 1 && document.writes == 1, "\(document.history)")
         #expect(editor.string == "print(x)!\n")
         #expect(offer.accept(offer.entries[0], in: session) == nil)
         editor.setSelectedRange(accepted.stops[0])
