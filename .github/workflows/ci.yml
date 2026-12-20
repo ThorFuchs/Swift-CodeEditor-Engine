@@ -66,6 +66,21 @@ jobs:
       - run: swift --version
       - name: Exercise marked text and native block navigation on macOS
         run: swift test --package-path Examples/BlockPilot
+      - name: Edit a rendered Markdown block with TextKit 2
+        working-directory: Examples/MarkdownPilot
+        run: |
+          swift test
+          .build/debug/MarkdownPilot
+      - run: swift test
+      - run: swift test --package-path Adapters
+      - name: Build and verify the external formula client
+        working-directory: Examples/FormulaPilot
+        run: |
+          swift build --product FormulaPilot
+          .build/debug/FormulaPilot
+      - name: Compile the native view for iOS Simulator
+        working-directory: Adapters
+        run: xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build
       - name: Exercise embedded Markdown editing on an iOS 27 iPhone
         if: ${{ !cancelled() }}
         working-directory: Examples/BlockPilot
@@ -83,20 +98,8 @@ jobs:
                       sys.exit(0)
           sys.exit("No iOS 27 iPhone simulator")
           ')
-          xcodebuild test -scheme BlockPilot -destination "platform=iOS Simulator,id=$udid" \
+          # The library scheme is build-only. The SwiftPM package scheme
+          # owns the test plan for the library and the sample executable.
+          xcodebuild -list
+          xcodebuild test -scheme BlockPilot-Package -destination "platform=iOS Simulator,id=$udid" \
             -parallel-testing-enabled NO -only-testing:BlockPilotTests
-      - name: Edit a rendered Markdown block with TextKit 2
-        working-directory: Examples/MarkdownPilot
-        run: |
-          swift test
-          .build/debug/MarkdownPilot
-      - run: swift test
-      - run: swift test --package-path Adapters
-      - name: Build and verify the external formula client
-        working-directory: Examples/FormulaPilot
-        run: |
-          swift build --product FormulaPilot
-          .build/debug/FormulaPilot
-      - name: Compile the native view for iOS Simulator
-        working-directory: Adapters
-        run: xcodebuild -scheme CodeEditorUI -destination 'generic/platform=iOS Simulator' build

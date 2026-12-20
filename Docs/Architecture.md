@@ -155,7 +155,7 @@ They do not render a formula or exercise a project's file permissions.
 | `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
 | `swift test --package-path Adapters` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting |
 | `swift test --package-path Examples/BlockPilot` | Reopening an identical row, Unicode caret placement, stale commits and, on macOS, native composition and movement |
-| Xcode, BlockPilot scheme, iOS 27 iPhone simulator | UIKit edit in the actual Markdown view, final bytes, block switch and discard |
+| Xcode, BlockPilot-Package scheme, iOS 27 iPhone simulator | UIKit edit in the actual Markdown view, final bytes, block switch and discard |
 | Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session |
 | `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
