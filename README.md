@@ -57,6 +57,27 @@ Run `swift test --package-path Examples/MarkdownPilot` for the workspace checks.
 On macOS this command also hosts the same view in an AppKit window and tests
 the [existing MarkdownBlockEditor slot](Docs/EmbeddedEditing.md#native-block-editing).
 
+### Move between native Markdown blocks
+
+With Xcode 27.2 on macOS 27, run the second interactive example.
+
+~~~sh
+swift run --package-path Examples/BlockPilot BlockPilotApp
+~~~
+
+Type in the active paragraph. Press Down on its last line or Up on its first
+line to enter the adjacent block. In this example Escape and Command-Return
+apply the draft and leave the row. The explicit Apply sample above uses
+Escape to discard. Both samples keep the document in memory.
+
+[BlockPilot](Examples/BlockPilot) connects the upstream Markdown block view
+to MarkdownSession through its editing backend. Only this consumer pins
+the unreleased Swift Highlight embedding modifiers. Run
+~~~sh
+swift test --package-path Examples/BlockPilot
+~~~
+for the navigation checks and the hosted AppKit test on macOS.
+
 ## Try the formula editor
 
 For the interactive sample on macOS 27 with Xcode 27.2, run
