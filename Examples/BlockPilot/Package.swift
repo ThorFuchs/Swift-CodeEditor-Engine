@@ -8,7 +8,7 @@ var apps: [Target] = []
 #if os(macOS)
 // These products are declared only when the manifest runs on an Apple host.
 ui = [
-    .product(name: "CodeEditorUI", package: "Adapters"),
+    .product(name: "CodeEditorUI", package: "Engine"),
     .product(name: "SwiftUIMDEditor", package: "Swift-Markdown-Engine"),
     .product(name: "SwiftHighlightEditor", package: "Swift-Highlight"),
     .product(name: "SwiftHighlightSwiftUI", package: "Swift-Highlight")
@@ -18,7 +18,7 @@ apps = [.executableTarget(name: "BlockPilotApp", dependencies: ["BlockPilot"])]
 #endif
 
 let languages: [Target.Dependency] = [
-    .product(name: "CodeEditorLSP", package: "Adapters"),
+    .product(name: "CodeEditorLSP", package: "Engine"),
     .product(name: "SwiftHighlight", package: "Swift-Highlight"),
     .product(name: "SwiftMathLSP", package: "Swift-Math-LSP"),
     .product(name: "SwiftLSP", package: "Swift-LSP"),
@@ -38,8 +38,7 @@ let package = Package(
     platforms: [.macOS(.v27), .iOS(.v27)],
     products: [.library(name: "BlockPilot", targets: ["BlockPilot"])],
     dependencies: [
-        .package(name: "Engine", path: "../.."),
-        .package(name: "Adapters", path: "../../Adapters"),
+        .package(name: "Engine", path: "../..", traits: ["UI", "LSP"]),
         .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", .upToNextMinor(from: "0.1.1")),
         .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.1")),
         .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10")),

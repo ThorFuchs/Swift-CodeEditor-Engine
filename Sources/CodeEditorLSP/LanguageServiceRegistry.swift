@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if LSP
 import CodeEditorSession
 import Foundation
 import LanguageServerProtocol
@@ -188,3 +189,4 @@ public struct LanguageServiceProvider {
         }
     }
 }
+#endif
