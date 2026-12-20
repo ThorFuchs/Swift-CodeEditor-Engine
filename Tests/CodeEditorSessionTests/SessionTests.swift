@@ -195,3 +195,65 @@ struct SessionTests {
         try await session.close()
     }
 }
+
+/// Several native views of one source: shared text and revision, separate
+/// selection, focus and requests.
+@MainActor
+struct ViewTests {
+    @Test func viewsShareTextButNotRequests() async throws {
+        let session = EditorSession(uri: "file:///views.swift", text: "let a = 1")
+        let probe = Probe()
+        try await session.start(probe)
+        let left = session.makeView(), right = session.makeView()
+        #expect(left.id != right.id && left.isAttached && right.isAttached)
+
+        // Each view supersedes only its own request of a kind.
+        let l1 = try #require(left.begin(.completion, at: 3))
+        let r1 = try #require(right.begin(.completion, at: 9))
+        let unowned = try #require(session.begin(.completion, at: 1))
+        #expect(session.accepts(l1) && session.accepts(r1) && session.accepts(unowned))
+        let l2 = try #require(left.begin(.completion, at: 4))
+        #expect(!session.accepts(l1) && session.accepts(l2) && session.accepts(r1))
+
+        // Cursor movement and focus in one view leave the other alone.
+        right.selectionChanged()
+        #expect(!session.accepts(r1) && session.accepts(l2))
+        let r2 = try #require(right.begin(.hover, at: 2))
+        left.focusChanged()
+        #expect(!session.accepts(l2) && session.accepts(r2) && session.accepts(unowned))
+        // A new request after the focus change is valid, once.
+        let l3 = try #require(left.begin(.completion, at: 4))
+        #expect(session.consume(l3) && !session.consume(l3))
+
+        // One edit is one revision and makes every view's request stale.
+        let r3 = try #require(right.begin(.completion, at: 9))
+        _ = try session.replace(with: "let a = 12", editedRange: NSRange(location: 9, length: 1))
+        #expect(session.source.revision == 1 && probe.edits.count == 1)
+        #expect(!session.accepts(r3) && !session.accepts(unowned))
+
+        // Detaching an inactive view keeps the active view's request.
+        let active = try #require(right.begin(.completion, at: 10))
+        left.detach()
+        #expect(!left.isAttached && left.begin(.completion, at: 1) == nil)
+        #expect(session.accepts(active))
+
+        // Closing detaches every view; a reopened session needs new views.
+        try await session.close()
+        #expect(!right.isAttached && !session.accepts(active))
+        #expect(!session.makeView().isAttached)
+    }
+
+    @Test func invalidOffsetsAndServiceStatesRejectViewRequests() async throws {
+        let session = EditorSession(uri: "file:///offsets.swift", text: "😀x")
+        let view = session.makeView()
+        #expect(view.begin(.hover, at: 0) == nil) // offline
+        try await session.start(Probe())
+        #expect(view.begin(.hover, at: 1) == nil) // inside a surrogate pair
+        #expect(view.begin(.hover, at: 4) == nil)
+        #expect(view.begin(.hover, at: -1) == nil)
+        let ok = try #require(view.begin(.hover, at: 2))
+        try await session.stop()
+        #expect(!session.accepts(ok))
+        try await session.close()
+    }
+}

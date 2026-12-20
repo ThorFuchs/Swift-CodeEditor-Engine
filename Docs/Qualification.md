@@ -20,8 +20,9 @@ saves the result itself. The engine never touches the file.
 | Open `notes.katex` from disk | Route by suffix to the host's provider, comparison base from the file |
 | Hold didOpen and edit twice | Session stays `.starting`, revision 2. Startup catches up with the latest bytes |
 | Completion at the end | The server offers `\frac` over 11..<14 of the latest text |
-| Cursor move | `invalidateRequests()` rejects the pending reply. SessionEditor does this for native selection changes |
-| Accept a fresh completion | Applied once. A second accept returns nil |
+| Cursor move in another view | The reply of the asking view stays current |
+| Cursor move in the asking view | `selectionChanged()` rejects the pending reply. SessionEditor does this for native selection changes |
+| Accept a fresh completion by entry | An entry of the earlier offer is rejected. The acceptance matches the current revision and characters. Applied once, one revision. A second accept returns nil |
 | Hover | `\sqrt` on the current revision |
 | Base change while a diff is pending | The late change bars are rejected |
 | Undo | Earlier bytes at a new revision. Replies for the undone revision are rejected |
@@ -34,7 +35,9 @@ saves the result itself. The engine never touches the file.
 The native half of this path runs in the adapter suite on macOS 27
 (`swift test --traits UI,LSP,Diff`): selection in both directions, edit,
 undo, redo, two views, marked text, focus and reopening the same URI in
-`SelectionTests` and `NativeEditorTests`.
+`SelectionTests` and `NativeEditorTests`. `MultiViewTests` hosts two views of
+one session: one revision per edit, undo and redo, per-view requests, native
+completion acceptance as one undo step and a veto that changes nothing.
 
 ## Embedded Markdown block
 

@@ -19,6 +19,7 @@ public struct SessionEditor: View {
     private let selection: Binding<TextSelection?>?
     private let language: String?
     private let session: EditorSession
+    private let view: EditorView?
     @State private var cursor = CursorTracker()
 
     public init(text: Binding<String>, language: String?, session: EditorSession) {
@@ -26,16 +27,22 @@ public struct SessionEditor: View {
         selection = nil
         self.language = language
         self.session = session
+        view = nil
     }
 
+    /// Pass an `EditorView` from `session.makeView()` when several views
+    /// show one session. Its selection, focus and requests stay separate.
+    /// Bind every view to the same text. An edit in one view creates
+    /// exactly one revision; the others only display it.
     public init(
         text: Binding<String>, selection: Binding<TextSelection?>,
-        language: String?, session: EditorSession
+        language: String?, session: EditorSession, view: EditorView? = nil
     ) {
         _text = text
         self.selection = selection
         self.language = language
         self.session = session
+        self.view = view?.session === session ? view : nil
     }
 
     public var body: some View {
@@ -46,10 +53,16 @@ public struct SessionEditor: View {
         editor(text: binding)
             .onCodeEdit { range, _, value in
                 guard !session.isClosed else { return }
-                _ = try? session.replace(with: value, editedRange: range)
+                // Another view of this session already reported these bytes.
+                // Showing them here is not a second edit.
+                if !session.source.text.utf8.elementsEqual(value.utf8) {
+                    _ = try? session.replace(with: value, editedRange: range)
+                }
                 publish(value)
             }
-            .onDisappear { session.invalidateRequests() }
+            .onDisappear {
+                if let view { view.invalidateRequests() } else { session.invalidateRequests() }
+            }
     }
 
     @ViewBuilder
@@ -60,11 +73,11 @@ public struct SessionEditor: View {
             let tracked = Binding<TextSelection?>(
                 get: {
                     let value = selection.wrappedValue
-                    cursor.observe(value, in: session, fromEditor: false)
+                    cursor.observe(value, in: session, view: view, fromEditor: false)
                     return value
                 },
                 set: { value in
-                    cursor.observe(value, in: session, fromEditor: true)
+                    cursor.observe(value, in: session, view: view, fromEditor: true)
                     selection.wrappedValue = value
                 }
             )
@@ -90,7 +103,7 @@ final class CursorTracker {
     private var seen: TextSelection?
     private var position: (opening: UUID, revision: UInt64)?
 
-    func observe(_ value: TextSelection?, in session: EditorSession, fromEditor: Bool) {
+    func observe(_ value: TextSelection?, in session: EditorSession, view: EditorView?, fromEditor: Bool) {
         let current = (session.source.opening, session.source.revision)
         guard value != seen else {
             if position == nil { position = current }
@@ -98,7 +111,9 @@ final class CursorTracker {
         }
         seen = value
         let moved = position.map { $0.opening == current.0 && $0.revision == current.1 } ?? true
-        if !fromEditor || moved { session.invalidateRequests() }
+        if !fromEditor || moved {
+            if let view { view.selectionChanged() } else { session.invalidateRequests() }
+        }
         position = current
     }
 }

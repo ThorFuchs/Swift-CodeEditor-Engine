@@ -54,6 +54,14 @@ public struct LanguageRequest: Sendable {
     public let kind: RequestKind
     public let utf16Offset: Int
     let id: UUID
+    /// The view that asked, if any, and its focus generation at the time.
+    let view: UUID?
+    let focusGeneration: UInt64
+}
+
+struct RequestKey: Hashable {
+    let kind: RequestKind
+    let view: UUID?
 }
 
 /// Independent from language requests. A base change invalidates a diff even

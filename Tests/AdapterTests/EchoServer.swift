@@ -13,13 +13,43 @@ final class EchoServer: LanguageServerHandler {
     let texts = Mutex<[DocumentURI: String]>([:])
     let receivedHover = AsyncStream<DocumentURI>.makeStream()
     let releaseHover = AsyncStream<Void>.makeStream()
+    /// Replacement texts offered for the word before the caret, in order.
+    let completionTexts = Mutex<[(label: String, text: String)]>([("print", "print")])
+    /// Hold the next completion for this text until `releaseCompletion`.
+    let holdCompletion = Mutex<String?>(nil)
+    let receivedCompletion = AsyncStream<Void>.makeStream()
+    let releaseCompletion = AsyncStream<Void>.makeStream()
 
     func handle(_ request: any _RequestType, connection: LanguageClientConnection) async -> LSPResult<any ResponseType> {
         switch request {
         case is InitializeRequest:
             return .success(InitializeResult(capabilities: ServerCapabilities(
-                textDocumentSync: .kind(.incremental), hoverProvider: .bool(true)
+                textDocumentSync: .kind(.incremental), hoverProvider: .bool(true),
+                completionProvider: CompletionOptions(resolveProvider: false, triggerCharacters: ["."])
             )))
+        case let completion as CompletionRequest:
+            let value = texts.withLock { $0[completion.textDocument.uri] } ?? ""
+            let hold = holdCompletion.withLock { held -> Bool in
+                guard held == value else { return false }
+                held = nil
+                return true
+            }
+            if hold {
+                receivedCompletion.continuation.yield()
+                for await _ in releaseCompletion.stream { break }
+            }
+            // The word before the caret on line 0, in UTF-16 units.
+            let units = Array(value.utf16)
+            let caret = min(completion.position.utf16index, units.count)
+            var start = caret
+            while start > 0, let scalar = Unicode.Scalar(units[start - 1]),
+                  CharacterSet.letters.contains(scalar) { start -= 1 }
+            let range = Position(line: 0, utf16index: start)..<Position(line: 0, utf16index: caret)
+            let items = completionTexts.withLock { $0 }.map { entry in
+                CompletionItem(label: entry.label, kind: .function,
+                               textEdit: .textEdit(TextEdit(range: range, newText: entry.text)))
+            }
+            return .success(CompletionList(isIncomplete: false, items: items))
         case let hover as HoverRequest:
             let value = texts.withLock { $0[hover.textDocument.uri] } ?? "missing"
             if value == "defer this response" {
