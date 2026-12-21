@@ -34,28 +34,41 @@ enum Acceptance {
         try await wait("connected") { service.status == .connected("Math LSP") }
         let binding = try require(service.binding)
 
-        // Completion proves the server holds the latest bytes.
+        // Completion proves the server holds the latest bytes. Two views
+        // show this source: requests belong to the view that asked.
+        let (main, side) = (session.makeView(), session.makeView())
         let end = session.source.text.utf16.count
-        let offer = try require(await binding.completionOffer(at: end, trigger: .invoked))
-        let frac = try require(offer.candidates.firstIndex { $0.label == #"\frac"# })
-        try check(offer.candidates[frac].range == NSRange(location: 11, length: 3),
+        let offer = try require(await binding.completionOffer(at: end, trigger: .invoked, in: main))
+        let frac = try require(offer.entries.first { $0.candidate.label == #"\frac"# })
+        try check(frac.candidate.range == NSRange(location: 11, length: 3),
                   #"server completes \fr at 11..<14 of the latest text"#)
 
-        // A cursor move makes the pending reply obsolete. SessionEditor does
-        // this for native selection changes. A headless host calls it.
-        session.invalidateRequests()
-        try check(offer.accept(at: frac, in: session) == nil, "reply rejected after a cursor move")
+        // A cursor move in the other view leaves the reply alone. One in the
+        // asking view makes it obsolete. SessionEditor reports native
+        // selection changes. A headless host calls it.
+        side.selectionChanged()
+        try check(offer.isCurrent(in: session), "reply survives a cursor move in another view")
+        main.selectionChanged()
+        try check(offer.accept(frac, in: session) == nil, "reply rejected after a cursor move")
 
-        // Accept a fresh completion. The host applies the edit and reports it.
+        // Accept a fresh completion. The host applies the edit only if the
+        // revision and the replaced characters are unchanged, and reports it.
         let before = session.source
-        let fresh = try require(await binding.completionOffer(at: end, trigger: .invoked))
-        let index = try require(fresh.candidates.firstIndex { $0.label == #"\frac"# })
-        let edit = try require(fresh.accept(at: index, in: session))
-        let accepted = (session.source.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+        let fresh = try require(await binding.completionOffer(at: end, trigger: .invoked, in: main))
+        let entry = try require(fresh.entries.first { $0.candidate.label == #"\frac"# })
+        try check(fresh.accept(frac, in: session) == nil, "an entry of another offer is rejected")
+        let edit = try require(fresh.accept(entry, in: session))
+        let current = session.source.text as NSString
+        try check(edit.isCurrent(in: session) && current.substring(with: edit.range) == edit.expectedText,
+                  "acceptance matches the current revision and characters")
+        let accepted = current.replacingCharacters(in: edit.range, with: edit.replacement)
         try session.replace(with: accepted, editedRange: NSRange(location: edit.range.location,
                                                                  length: edit.replacement.utf16.count))
-        try check(accepted.hasPrefix(#"\sqrt{x} + \frac{"#) && fresh.accept(at: index, in: session) == nil,
-                  "completion applied once: \(accepted)")
+        try check(accepted.hasPrefix(#"\sqrt{x} + \frac{"#) && fresh.accept(entry, in: session) == nil
+                  && session.source.revision == before.revision + 1,
+                  "completion applied once, one revision: \(accepted)")
+        main.detach()
+        side.detach()
         let hover = await binding.hover(at: 2)
         try check(hover?.markdown.contains(#"\sqrt"#) == true, #"\sqrt hover on the current revision"#)
 

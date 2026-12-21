@@ -62,28 +62,44 @@ public final class LanguageBinding {
     var deliveredReports: Int { service.feedback.deliveries }
     public var completionTriggerCharacters: Set<Character> { service.client.completionTriggerCharacters }
 
-    public func hover(at offset: Int) async -> CodeHover? {
-        guard service.client.isOpen, let ticket = session.begin(.hover, at: offset) else { return nil }
+    /// Pass the view that asks when several views show this session.
+    public func hover(at offset: Int, in view: EditorView? = nil) async -> CodeHover? {
+        guard service.client.isOpen, let ticket = begin(.hover, at: offset, in: view) else { return nil }
         let result = await service.client.hover(text: ticket.source.text, offset: offset)
         return !Task.isCancelled && session.accepts(ticket) ? result : nil
     }
 
-    public func completions(at offset: Int, trigger: CodeCompletionTrigger) async -> [CodeCompletion] {
-        await completionOffer(at: offset, trigger: trigger)?.candidates ?? []
+    /// For a native menu that filters and applies rows itself. The rows are
+    /// valid for the request's text only. Swift Highlight's controller must
+    /// recheck them before it applies one; see `completionOffer` otherwise.
+    public func completions(
+        at offset: Int, trigger: CodeCompletionTrigger, in view: EditorView? = nil
+    ) async -> [CodeCompletion] {
+        await completionOffer(at: offset, trigger: trigger, in: view)?.candidates ?? []
     }
 
     /// Use this API when acceptance happens later, for example in a menu.
-    public func completionOffer(at offset: Int, trigger: CodeCompletionTrigger) async -> CompletionOffer? {
-        guard service.client.isOpen, let ticket = session.begin(.completion, at: offset) else { return nil }
+    /// The offer is checked once when the server answers and again when an
+    /// entry is accepted.
+    public func completionOffer(
+        at offset: Int, trigger: CodeCompletionTrigger, in view: EditorView? = nil
+    ) async -> CompletionOffer? {
+        guard service.client.isOpen, let ticket = begin(.completion, at: offset, in: view) else { return nil }
         let result = await service.client.completions(text: ticket.source.text, insertionPoint: offset, trigger: trigger)
         guard !Task.isCancelled, session.accepts(ticket) else { return nil }
         return CompletionOffer(candidates: result, request: ticket)
     }
 
-    public func definitions(at offset: Int) async -> [DocumentLocation] {
-        guard service.client.isOpen, let ticket = session.begin(.definition, at: offset) else { return [] }
+    public func definitions(at offset: Int, in view: EditorView? = nil) async -> [DocumentLocation] {
+        guard service.client.isOpen, let ticket = begin(.definition, at: offset, in: view) else { return [] }
         let result = await service.client.definitions(text: ticket.source.text, offset: offset)
         return !Task.isCancelled && session.accepts(ticket) ? result : []
+    }
+
+    private func begin(_ kind: RequestKind, at offset: Int, in view: EditorView?) -> LanguageRequest? {
+        guard let view else { return session.begin(kind, at: offset) }
+        guard view.session === session else { return nil }
+        return view.begin(kind, at: offset)
     }
 
     @MainActor @Observable

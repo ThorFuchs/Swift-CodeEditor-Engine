@@ -311,6 +311,59 @@ publication does not invalidate a completion request that was started for
 the new text. Key the view by opening when the host reopens a URI. A
 closed session ignores late callbacks from its earlier view.
 
+## Several views of one source
+
+A host keeps one `EditorSession` per open source and one `EditorView`
+per native view of it, from `session.makeView()`. Pass the view to
+`SessionEditor(text:selection:language:session:view:)` and bind every view
+to the same text. Text and revision are shared. Selection, focus and
+requests are not.
+
+- An edit in any view creates exactly one revision and one service edit.
+  The other views only display the new bytes: `SessionEditor` does not report
+  text that already equals the session's text.
+- A request begun with `EditorView.begin`, or through `LanguageBinding`
+  methods that take `in: view`, supersedes only that view's request of the
+  same kind. A cursor move in one view leaves another view's completion alone.
+- Swift Highlight has no focus callback. A host that tracks focus calls
+  `EditorView.focusChanged()`. Requests begun before the change are
+  rejected, even for the same offset.
+- `EditorView.detach()` removes a closed view. Its requests end, the other
+  views keep theirs. Closing the session detaches every view.
+
+## Completion identity
+
+A menu filters, ranks and merges server rows with local words, so neither
+a row number nor a label identifies a candidate. `CompletionOffer.entries`
+gives each server candidate an `Entry` whose ID names the offer and the
+index in the server's order. Keep that entry with the row. `accept(_:in:)`
+accepts only an unchanged entry of this offer while its request is still
+current, and at most once.
+
+The result is an `Acceptance`: range, expanded replacement, snippet stops
+in the new text, the characters the range held when the server answered,
+and the revision. Swift Highlight expands the snippet here, once. Apply it
+natively without expanding again:
+
+```swift
+guard let accepted = offer.accept(entry, in: session) else { return }
+// Right before the native edit:
+guard accepted.isCurrent(in: session) else { return }
+replacement = CodeTextReplacement(range: accepted.range, with: accepted.replacement,
+                                  expecting: accepted.expectedText, actionName: "Completion")
+// .codeTextReplacement(replacement) on the view that asked; then select accepted.stops.first
+```
+
+The native replacement is one undo step and reaches the session as one
+revision. If the range no longer holds `expectedText`, Swift Highlight
+replaces nothing: no revision, no service edit, no undo step. The revision
+check catches an equal word that moved. The two checks together keep a
+stale reply from overwriting a suffix ([Swift-Highlight #43](https://github.com/ThorFuchs/Swift-Highlight/issues/43)).
+Swift Highlight's own completion menu inserts through its controller, which
+the engine does not see. The menu's apply-time guard and the AppKit undo
+crash after snippet insertion ([#42](https://github.com/ThorFuchs/Swift-Highlight/issues/42))
+belong to Swift Highlight.
+
 ## Invariants
 
 - The opening ID changes even when a URI is reused. Every reported edit
@@ -323,8 +376,8 @@ closed session ignores late callbacks from its earlier view.
 - A session serializes open and close. A stopped service cannot become ready
   after its open completes. A provider must finish opening or report failure.
   Transport timeouts and process lifetime belong to the host.
-- A request captures its source and a per-kind ID. Another request of the
-  same kind supersedes it. Edits and service stops invalidate all requests.
+- A request captures its source, view and a per-kind ID. Another request
+  of the same kind and view supersedes it. Edits and service stops invalidate all requests.
   Cursor-only moves should call `invalidateRequests()` if the host does not
   issue a replacement request. The sample invalidates on view disappearance.
 - Native ranges are post-edit UTF-16 ranges for a single contiguous edit.
@@ -354,12 +407,12 @@ Swift-Math-Engine 1.0.1. CI prints the resolved graph before it runs the pilot.
 
 | Command from the repository root | Evidence |
 | --- | --- |
-| `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16 |
-| `swift test --traits UI,LSP,Diff` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting. Diagnostics with current, stale and absent versions across edit, undo and reopen. Integer positions at line 10, character 200. Cancellation of an owned connection, a lost server and a removed provider |
+| `swift test` | Controlled delayed open, close races, retry, revision and cursor invalidation, Unicode and all 289 length pairs from 0 through 16. Per-view requests, focus and detach |
+| `swift test --traits UI,LSP,Diff` | Real Swift-LSP transport with a deterministic test server, two URIs, delayed hover, Swift-Diff and headless highlighting. Diagnostics with current, stale and absent versions across edit, undo and reopen. Integer positions at line 10, character 200. Cancellation of an owned connection, a lost server and a removed provider. Completion identity through a filtered and merged menu, single acceptance, stale offers after cursor, focus, restart, undo and reopen, a moved equal word, Unicode ranges, snippet stops and veto. A held completion reply after Backspace leaves `!` intact |
 | `swift test --package-path Examples/BlockPilot` | Navigation, stale writes, fence round trips, real math diagnostics, semantic tokens, completion and hover. Native TextKit on macOS |
 | `BLOCKPILOT_SOURCEKIT_LSP="$(command -v sourcekit-lsp)" swift test --package-path Examples/BlockPilot --filter localSourceKit` | Linux or macOS with SourceKit-LSP on PATH. Report and clear a Swift error |
 | Xcode, BlockPilot-Package scheme, iOS 27 iPhone simulator | UIKit edits, final bytes, block switch, discard and native math feedback |
-| Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session. Selection in both directions across a non-BMP character and a combining sequence, edit, undo, redo and reveal, two independent views, marked text, focus change and reopening the same URI |
+| Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session. Selection in both directions across a non-BMP character and a combining sequence, edit, undo, redo and reveal, two independent views, marked text, focus change and reopening the same URI. Two views of one session with exactly one revision per edit, undo and redo, and per-view requests. Native completion acceptance as one undo step, and a veto that changes nothing |
 | `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
 | `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider (Swift-Math-LSP 0.1.1 on Swift-LSP 0.5.1) and three virtual documents, including hover at line 10, character 200 and an empty provisional report. No GUI requirement |
@@ -378,7 +431,7 @@ timings and accessibility checks are collected in [Qualification](Qualification.
 
 The sample covers hover, completion, definitions at the API boundary, and diff
 decorations. Confirmed diagnostic versions need the upstream callback described
-under [diagnostic provenance](#diagnostic-provenance). Fixes, multiple views of one session,
+under [diagnostic provenance](#diagnostic-provenance). Fixes,
 non-contiguous source maps and automatic server discovery are outside this spike. No app repository
 is required. TextKit layout of large documents, live input methods and
 VoiceOver still need a real host. See [Qualification](Qualification.md). A release must decide on a tag and version policy. The
