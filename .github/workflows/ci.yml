@@ -77,7 +77,38 @@ jobs:
           set -eu
           sourcekit=$(command -v sourcekit-lsp)
           BLOCKPILOT_SOURCEKIT_LSP="$sourcekit" swift test --package-path Examples/BlockPilot
+  scope:
+    name: Decide whether to run native tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      apple: ${{ steps.paths.outputs.apple }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: paths
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Compare the tested tree with the actual base, including stacked PRs.
+          # Treat a rename as deletion plus addition. Missing history, a manual
+          # run or an unknown path always keeps the native checks.
+          apple=true
+          if [[ -n "$BASE" ]] && git rev-parse --verify -q "$BASE^{commit}" >/dev/null &&
+              git diff --quiet --no-renames "$BASE" HEAD -- . \
+              ':(exclude)README.md' ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md' \
+              ':(glob,exclude)Docs/**/*.md' ':(glob,exclude)Docs/Identity/compact/*.svg' \
+              ':(glob,exclude)Docs/Identity/compact/*.png'; then
+            apple=false
+          fi
+          echo "apple=$apple" >> "$GITHUB_OUTPUT"
+
   apple:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.apple != 'false') }}
     runs-on: xcode-27
     timeout-minutes: 50
     env:
