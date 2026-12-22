@@ -61,6 +61,15 @@ On macOS 27 and the iOS 27 simulator the BlockPilot tests drive the real
 TextKit view in AppKit and UIKit. CI runs both. The core and the Markdown
 engine remain separately importable: `CodeEditorSession` resolves no package.
 
+## Runner selection
+
+Linux runs the session, adapter, external consumer and Markdown checks on every
+CI event. A small Linux job compares the tested tree with the pull request base
+or the previous push. Changes confined to prose in `Docs`, the compact banner
+and the root README or agent notes skip the Apple job. Fixtures, source,
+manifests, scripts and workflow changes retain the macOS and iOS checks.
+A manual run always exercises both platforms.
+
 ## Responsiveness
 
 ```sh
