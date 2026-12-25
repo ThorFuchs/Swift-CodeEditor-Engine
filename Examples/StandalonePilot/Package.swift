@@ -9,9 +9,9 @@ let package = Package(
     platforms: [.macOS("27.0"), .iOS("27.0")],
     dependencies: [
         .package(name: "Engine", path: "../..", traits: ["LSP", "Diff"]),
-        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", .upToNextMinor(from: "0.1.1")),
+        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", from: "0.1.1"),
         .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git", from: "1.12.0"),
-        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.1")),
+        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", from: "0.5.1"),
         .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10"))
     ],
     targets: [
