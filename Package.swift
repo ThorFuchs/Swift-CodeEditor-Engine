@@ -23,8 +23,8 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git", from: "1.12.0"),
-        .package(url: "https://github.com/ThorFuchs/Swift-Diff.git", .upToNextMinor(from: "0.4.0")),
-        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.1")),
+        .package(url: "https://github.com/ThorFuchs/Swift-Diff.git", from: "0.4.0"),
+        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", from: "0.5.1"),
         .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10"))
     ],
     targets: [

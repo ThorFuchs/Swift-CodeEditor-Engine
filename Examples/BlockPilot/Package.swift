@@ -39,8 +39,8 @@ let package = Package(
     products: [.library(name: "BlockPilot", targets: ["BlockPilot"])],
     dependencies: [
         .package(name: "Engine", path: "../..", traits: ["UI", "LSP"]),
-        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", .upToNextMinor(from: "0.1.1")),
-        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", .upToNextMinor(from: "0.5.1")),
+        .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", from: "0.1.1"),
+        .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", from: "0.5.1"),
         .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10")),
         // SessionEditorBackend and the embedding modifiers are pinned here
         // so the reusable adapter keeps its released dependency range.
