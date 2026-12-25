@@ -48,6 +48,10 @@ struct NativeEditorTests {
         #expect(session.source.text == buffer.text)
         #expect(session.source.revision == 1)
         #expect(buffer.writes == 1)
+        // The text view returns a bridged string. Neither the session nor
+        // the host may keep it, since reading its UTF-8 is slow.
+        #expect(session.source.text.isContiguousUTF8)
+        #expect(buffer.text.isContiguousUTF8)
         editor.breakUndoCoalescing()
         let undo = try #require(editor.undoManager)
         try #require(undo.canUndo)

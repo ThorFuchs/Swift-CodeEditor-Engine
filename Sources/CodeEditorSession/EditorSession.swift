@@ -31,6 +31,10 @@ public final class EditorSession {
     public func replace(with text: String, editedRange: NSRange? = nil) throws -> SourceSnapshot {
         guard !isClosed else { throw Failure.closed }
         let old = source
+        // An NSTextView hands out a bridged string. Reading its UTF-8 costs
+        // hundreds of milliseconds per megabyte, for each comparison.
+        var text = text
+        text.makeContiguousUTF8()
         source = SourceSnapshot(uri: old.uri, opening: old.opening,
                                 revision: old.revision + 1, text: text)
         invalidateRequests()
