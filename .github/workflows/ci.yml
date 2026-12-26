@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: swift-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   session:
     runs-on: ubuntu-24.04
@@ -107,8 +107,13 @@ jobs:
           echo "apple=$apple" >> "$GITHUB_OUTPUT"
 
   apple:
-    needs: scope
-    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.apple != 'false') }}
+    needs: [scope, session, adapters, markdown]
+    if: >-
+      ${{ !cancelled() &&
+          needs.session.result == 'success' &&
+          needs.adapters.result == 'success' &&
+          needs.markdown.result == 'success' &&
+          (needs.scope.result != 'success' || needs.scope.outputs.apple != 'false') }}
     runs-on: xcode-27
     timeout-minutes: 50
     env:
@@ -171,3 +176,20 @@ jobs:
           xcodebuild -list
           xcodebuild test -scheme BlockPilot-Package -destination "platform=iOS Simulator,id=$udid" \
             -parallel-testing-enabled NO -only-testing:BlockPilotTests
+
+  platform-result:
+    name: Editor platform qualification
+    needs: [scope, session, adapters, markdown, apple]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require each applicable check
+        env:
+          PASSED: >-
+            ${{ needs.scope.result == 'success' &&
+                needs.session.result == 'success' &&
+                needs.adapters.result == 'success' &&
+                needs.markdown.result == 'success' &&
+                needs.apple.result == (needs.scope.outputs.apple == 'false' && 'skipped' || 'success') }}
+        run: test "$PASSED" = true
