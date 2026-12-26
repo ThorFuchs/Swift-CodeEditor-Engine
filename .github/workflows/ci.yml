@@ -137,6 +137,15 @@ jobs:
         run: |
           swift build --product StandalonePilot
           .build/debug/StandalonePilot
+      - name: Measure layout, typing and scrolling in a TextKit window
+        timeout-minutes: 15
+        working-directory: Examples/StandalonePilot
+        run: |
+          set -o pipefail
+          swift build -c release --product StandalonePilot
+          for lines in 500 20000; do
+            .build/release/StandalonePilot --measure-editor "$lines" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - name: Compile the native view for iOS Simulator with the UI trait
         working-directory: Examples/BlockPilot
         run: xcodebuild -scheme BlockPilot -destination 'generic/platform=iOS Simulator' build

@@ -101,8 +101,15 @@ enum Pilot {
     @MainActor
     static func main() async throws {
         do {
-            if CommandLine.arguments.contains("--measure") {
-                try await Measurement.run(lines: Int(CommandLine.arguments.last ?? "") ?? 20_000)
+            let lines = Int(CommandLine.arguments.last ?? "") ?? 20_000
+            if CommandLine.arguments.contains("--measure-editor") {
+                #if os(macOS)
+                try await EditorMeasurement.run(lines: lines)
+                #else
+                throw Failure(description: "--measure-editor needs macOS")
+                #endif
+            } else if CommandLine.arguments.contains("--measure") {
+                try await Measurement.run(lines: lines)
             } else {
                 try await Acceptance.run()
             }

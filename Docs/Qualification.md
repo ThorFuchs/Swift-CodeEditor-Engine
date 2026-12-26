@@ -2,7 +2,8 @@
 
 This note collects the executable evidence for issue #8. Each path has one
 command sequence. Native and protocol-only results are listed separately.
-Automated checks are separate from the manual checks that are still open.
+Automated checks are separate from the [manual checks](ManualChecks.md) that
+are still open.
 
 ## Standalone document
 
@@ -98,8 +99,48 @@ server reanalyzing the whole document, which happens off the main actor.
 `ChangeBars` must run on a worker for large files, as the API intends. The
 CI job writes the same table for each run into its summary.
 
-Not measured: TextKit layout and scrolling of a large document, typing
-latency in a real window and memory. These need Instruments on a Mac.
+### Native editor
+
+```sh
+swift build -c release --package-path Examples/StandalonePilot
+Examples/StandalonePilot/.build/release/StandalonePilot --measure-editor 20000
+```
+
+This opens a 900×700 window on macOS and drives the TextKit 2 view with the
+same KaTeX text, with `SessionEditor` and with the plain `CodeEditor` of
+Swift-Highlight. A sample ends when layout and drawing have returned on the
+main thread. Event delivery, input methods and the compositor come on top.
+The Apple job runs it for both sizes and writes all rows with p95 into its
+summary. It fails when a keystroke is lost or creates a second revision,
+never because of a timing.
+
+Hosted arm64 runner, 3 cores, macOS 27.0.1, release build, Swift-Highlight
+1.16.0, 25 December 2026, median / max ms:
+
+| Operation | 500 lines, `SessionEditor` | 20 000 lines, `SessionEditor` | 20 000 lines, `CodeEditor` |
+| --- | ---: | ---: | ---: |
+| Open to first drawn frame | 71 / 440 | 129 / 454 | 90 / 122 |
+| Last line colored after opening, once | 386 | 1592 | 1372 |
+| Keystroke drawn, first line | 31 / 56 | 115 / 145 | 93 / 172 |
+| Keystroke drawn, middle | 34 / 82 | 143 / 178 | 250 / 410 |
+| Keystroke drawn, last line | 18 / 74 | 153 / 259 | 410 / 593 |
+| Jump to a distant position | 33 / 54 | 57 / 80 | 80 / 108 |
+| Scroll by one page | 5.6 / 130 | 33 / 250 | 29 / 83 |
+
+The physical footprint of the process with 20 000 lines was 67 MB once open
+and 71 MB after 180 keystrokes. The caret was in the viewport after every
+keystroke and the target after every jump.
+
+`NSTextView` returns bridged strings, and reading their UTF-8 is slow. The
+first run, before the session converted them to native strings, took 1247 ms
+per keystroke on the last line, against 578 ms for the plain editor in that
+run. Timings of the plain editor differed by about 30 % between the two runs,
+so compare columns of one run. The rest of the plain editor's cost grows with
+the caret position and lies in Swift-Highlight. Typing at the end of a file
+of this size is still noticeably slower than in a small one.
+
+Not measured: iOS, a physical Mac, and the path from the key to the screen.
+Those need Instruments on a device.
 
 ## Accessibility and input
 
@@ -109,14 +150,25 @@ latency in a real window and memory. These need Instruments on a Mac.
 | Arrow keys over a surrogate pair and a combining sequence, line end, word selection | Same test | Automated |
 | Focus leaves and returns without changing text or selection | Same test and `markedTextReopeningAndAMissingServiceKeepEditing` | Automated |
 | Marked text through `setMarkedText` and `insertText` | AppKit and UIKit tests | Automated, simulated input |
-| VoiceOver reading, rotor and announcements | VoiceOver on macOS and iOS | Manual, open |
-| Live input methods, candidate window, dictation | System keyboard | Manual, open |
-| Hardware keyboard on iPad, physical devices | Device | Manual, open |
-| Completion and hover menus with the keyboard | Interactive pilots | Manual, open |
+| VoiceOver reading, rotor and announcements | [Manual checks, 1](ManualChecks.md#1-voiceover) | Manual, open |
+| Live input methods, candidate window, dictation | [Manual checks, 2](ManualChecks.md#2-input-methods-and-dictation) | Manual, open |
+| Hardware keyboard on iPad, physical devices | [Manual checks, 3](ManualChecks.md#3-hardware-keyboard-on-ipad) | Manual, open |
+| Completion and hover menus with the keyboard | [Manual checks, 4](ManualChecks.md#4-completion-and-hover-after-the-swift-highlight-release) | Manual, open after the next Swift-Highlight release |
 
 ## Resolved versions
 
-The pilots resolved Swift-Highlight 1.14.0, Swift-LSP 0.5.1, Swift-Diff
-0.4.0, Swift-JSON 1.14.0, swift-tools-protocols 0.0.10, Swift-Math-LSP
-0.1.1 and Swift-Math-Engine 1.0.1. BlockPilot and MarkdownPilot pin
-Swift-Markdown-Engine by revision. CI prints each graph before it runs.
+CI resolved these on 25 December 2026, on Linux and macOS alike:
+
+| Package | Version |
+| --- | --- |
+| Swift-Highlight | 1.16.0 |
+| Swift-LSP | 0.5.2 |
+| Swift-Diff | 0.4.0 |
+| Swift-JSON | 2.1.0 |
+| swift-tools-protocols | 0.0.10 |
+| Swift-Math-LSP | 0.1.1 |
+| Swift-Math-Engine | 1.2.0 |
+
+BlockPilot and MarkdownPilot pin Swift-Markdown-Engine by revision. The other
+packages follow their releases, so a later run can resolve newer ones. CI
+prints each graph before it runs.

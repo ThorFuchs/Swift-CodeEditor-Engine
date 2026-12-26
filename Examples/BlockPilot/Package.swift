@@ -42,12 +42,11 @@ let package = Package(
         .package(url: "https://github.com/ThorFuchs/Swift-Math-LSP.git", from: "0.1.1"),
         .package(url: "https://github.com/ThorFuchs/Swift-LSP.git", from: "0.5.1"),
         .package(url: "https://github.com/swiftlang/swift-tools-protocols.git", .upToNextMinor(from: "0.0.10")),
-        // SessionEditorBackend and the embedding modifiers are pinned here
-        // so the reusable adapter keeps its released dependency range.
+        // SessionEditorBackend is pinned here so the reusable adapter keeps
+        // its released dependency range.
         .package(url: "https://github.com/ThorFuchs/Swift-Markdown-Engine.git",
                  revision: "671f241bb9b55734bd257dc41cc329e879bd61ac", traits: []),
-        .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git",
-                 revision: "1cade4c1a9df4d5e6f15b4c175021f97583a121e")
+        .package(url: "https://github.com/ThorFuchs/Swift-Highlight.git", from: "1.14.0")
     ],
     targets: [
         .target(name: "BlockPilot", dependencies: [

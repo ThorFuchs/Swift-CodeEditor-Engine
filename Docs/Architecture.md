@@ -131,8 +131,8 @@ check closes the gap between local validation and the asynchronous write.
 [BlockPilot](../Examples/BlockPilot) exercises a newer integration point than
 the separate compatibility test above. The pilot pins
 [MarkdownSessionEditing](https://github.com/ThorFuchs/Swift-Markdown-Engine/tree/671f241bb9b55734bd257dc41cc329e879bd61ac)
-and [SwiftHighlightEditor](https://github.com/ThorFuchs/Swift-Highlight/tree/1cade4c1a9df4d5e6f15b4c175021f97583a121e)
 in its own SwiftPM manifest. The other packages keep their original dependencies.
+Swift-Highlight follows its releases from 1.14.0.
 
 | Owner | Responsibility |
 | --- | --- |
@@ -398,10 +398,9 @@ The driver confirmed the completion range, prose exclusion, hover and stale
 comparison rejection described above. These checks cover source editing.
 They do not render a formula or exercise a project's file permissions.
 
-The pilots now require Swift-Math-LSP 0.1.1 and Swift-LSP 0.5.1. With
-Swift 6.4.3 on Linux, FormulaPilot resolved Swift-Math-LSP 0.1.1,
-Swift-LSP 0.5.1, Swift-Highlight 1.14.0, Swift-Diff 0.4.0 and
-Swift-Math-Engine 1.0.1. CI prints the resolved graph before it runs the pilot.
+The pilots now require Swift-Math-LSP 0.1.1 and Swift-LSP 0.5.1. See the
+[resolved versions](Qualification.md#resolved-versions) of the latest checked
+run. CI prints the resolved graph before it runs the pilot.
 
 ## How to verify
 
@@ -415,7 +414,7 @@ Swift-Math-Engine 1.0.1. CI prints the resolved graph before it runs the pilot.
 | Same adapter suite on macOS 27 | A hosted SwiftUI editor receives a native text edit and updates both host and session. Selection in both directions across a non-BMP character and a combining sequence, edit, undo, redo and reveal, two independent views, marked text, focus change and reopening the same URI. Two views of one session with exactly one revision per edit, undo and redo, and per-view requests. Native completion acceptance as one undo step, and a veto that changes nothing |
 | `swift test --package-path Examples/MarkdownPilot` | Portable workspace checks and, on macOS 27, a hosted edit, block switch, discard and native undo |
 | `swift run --package-path Examples/MarkdownPilot MarkdownPilot` | MarkdownSession, math completion, exact byte preservation, stale base and whole-block draft |
-| `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider (Swift-Math-LSP 0.1.1 on Swift-LSP 0.5.1) and three virtual documents, including hover at line 10, character 200 and an empty provisional report. No GUI requirement |
+| `swift run --package-path Examples/FormulaPilot FormulaPilot` | Real math provider (Swift-Math-LSP on Swift-LSP) and three virtual documents, including hover at line 10, character 200 and an empty provisional report. No GUI requirement |
 | `cd Examples/BlockPilot && xcodebuild -scheme BlockPilot -destination 'generic/platform=iOS Simulator' build` | iOS Simulator compilation of CodeEditorUI with the `UI` trait |
 | `swift package show-dependencies` | No external dependencies without traits |
 | `Scripts/qualify-consumers.sh <URL> <revision>` | Five clean external clients and one shared graph, resolved repositories and linked modules |

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #if UI && (os(macOS) || os(iOS))
 import CodeEditorSession
+import Foundation
 import SwiftHighlightEditor
 import SwiftUI
 
@@ -51,11 +52,13 @@ public struct SessionEditor: View {
         // Both notifications converge here, with only one session revision.
         let binding = Binding(get: { text }, set: { publish($0) })
         editor(text: binding)
-            .onCodeEdit { range, _, value in
+            .onCodeEdit { range, _, edited in
                 guard !session.isClosed else { return }
+                var value = edited
+                value.makeContiguousUTF8()
                 // Another view of this session already reported these bytes.
                 // Showing them here is not a second edit.
-                if !session.source.text.utf8.elementsEqual(value.utf8) {
+                if !sameBytes(session.source.text, value) {
                     _ = try? session.replace(with: value, editedRange: range)
                 }
                 publish(value)
@@ -87,18 +90,35 @@ public struct SessionEditor: View {
         }
     }
 
-    private func publish(_ value: String) {
-        guard !session.isClosed, !text.utf8.elementsEqual(value.utf8) else { return }
+    private func publish(_ edited: String) {
+        guard !session.isClosed else { return }
+        var value = edited
+        value.makeContiguousUTF8()
+        guard !sameBytes(text, value) else { return }
         // A view's binding can return the value it held at the last view
         // update. Both native notifications of one edit, and every view of
         // the session, would then write the same text again. Write each
         // revision of the session's text once.
         let current = session.source
-        let isSessionText = current.text.utf8.elementsEqual(value.utf8)
+        let isSessionText = sameBytes(current.text, value)
         if isSessionText, HostWrites.shared.wrote(current, for: session) { return }
         text = value
         if isSessionText { HostWrites.shared.record(current, for: session) }
     }
+}
+
+/// Compares UTF-8 without canonical equivalence. This runs several times per
+/// keystroke, so a different length answers at once and equal text compares
+/// as memory. A bridged string takes the slow path.
+func sameBytes(_ a: String, _ b: String) -> Bool {
+    let fast = a.utf8.withContiguousStorageIfAvailable { a in
+        b.utf8.withContiguousStorageIfAvailable { b in
+            guard a.count == b.count else { return false }
+            guard let left = a.baseAddress, let right = b.baseAddress else { return a.isEmpty }
+            return left == right || memcmp(left, right, a.count) == 0
+        }
+    }
+    return (fast ?? nil) ?? a.utf8.elementsEqual(b.utf8)
 }
 
 /// The last session revision each session's views wrote to the host.
